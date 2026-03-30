@@ -19,7 +19,7 @@ from pathlib import Path
 
 import fitz
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSettings
-from PyQt6.QtGui import QDragEnterEvent, QDropEvent, QFont
+from PyQt6.QtGui import QDragEnterEvent, QDropEvent, QFont, QFontDatabase
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -43,6 +43,44 @@ from PyQt6.QtWidgets import (
 
 from langchain_summarizer import LangChainSummarizer, Settings
 import google.generativeai as genai
+
+
+# =============================================================================
+# DESIGN TOKENS
+# =============================================================================
+
+# Typography
+_FONT = '"Inter", "SF Pro Display", "Segoe UI", "Helvetica Neue", sans-serif'
+_FONT_MONO = '"JetBrains Mono", "SF Mono", "Consolas", monospace'
+
+# Colors — Dark theme with blue primary
+_BG = "#0F1419"
+_SURFACE = "#1A2028"
+_SURFACE_ALT = "#222830"
+_BORDER = "#2D333B"
+_BORDER_SUBTLE = "#262C34"
+
+_TEXT = "#E6E8EB"
+_TEXT_SECONDARY = "#9198A1"
+_TEXT_MUTED = "#7D8590"
+
+_PRIMARY = "#4493F8"
+_PRIMARY_HOVER = "#388BF2"
+_PRIMARY_PRESSED = "#2A7AE4"
+_PRIMARY_MUTED = "rgba(68,147,248,0.12)"
+
+_SUCCESS = "#3FB950"
+_SUCCESS_HOVER = "#2EA043"
+_SUCCESS_PRESSED = "#238636"
+_SUCCESS_MUTED = "rgba(63,185,80,0.12)"
+_ERROR = "#F85149"
+_ERROR_MUTED = "rgba(248,81,73,0.12)"
+_WARNING = "#D29922"
+
+# Layout
+_RADIUS_SM = "4px"
+_RADIUS = "8px"
+_RADIUS_LG = "12px"
 
 
 # =============================================================================
@@ -77,7 +115,7 @@ class ProcessingThread(QThread):
             )
 
             output_path, stats = summarizer.process(self.input_file, self.output_dir)
-            
+
             # Se richiesto, compila il LaTeX in PDF
             if self.create_pdf:
                 latex_path = stats.get("output_files", {}).get("latex_txt")
@@ -85,20 +123,20 @@ class ProcessingThread(QThread):
                     from pathlib import Path as P
                     latex_content = P(latex_path).read_text(encoding="utf-8")
                     filename = self.input_file.stem + "_riassunto"
-                    
+
                     success, result = summarizer.compile_latex_to_pdf(
-                        latex_content, 
-                        self.output_dir, 
+                        latex_content,
+                        self.output_dir,
                         filename
                     )
-                    
+
                     if success:
                         stats["output_files"]["pdf"] = result
                         output_path = result  # Il PDF diventa l'output principale
                     else:
                         # Compilation failed, add error to stats
                         stats["pdf_error"] = result
-            
+
             self.finished_ok.emit(output_path, stats)
 
         except Exception as e:
@@ -118,56 +156,61 @@ class DropZone(QFrame):
     def __init__(self):
         super().__init__()
         self.setAcceptDrops(True)
-        self.setMinimumHeight(160)
-        self._set_default_style()
+        self.setMinimumHeight(180)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._set_idle_style()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.icon_label = QLabel("📄")
-        self.icon_label.setFont(QFont("Arial", 48))
+        self.icon_label = QLabel("PDF")
+        self.icon_label.setFont(QFont("Inter", 28, QFont.Weight.Bold))
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.icon_label.setStyleSheet("border: none; background: transparent;")
+        self.icon_label.setStyleSheet(
+            f"color: {_TEXT_MUTED}; border: none; background: transparent;"
+        )
         layout.addWidget(self.icon_label)
 
-        self.text_label = QLabel("Trascina qui un PDF\noppure clicca per selezionare")
+        layout.addSpacing(4)
+
+        self.text_label = QLabel("Trascina qui un PDF oppure clicca per selezionare")
         self.text_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.text_label.setFont(QFont("Arial", 13))
-        self.text_label.setStyleSheet("color: #8AB4F8; border: none; background: transparent;")
+        self.text_label.setWordWrap(True)
+        self.text_label.setStyleSheet(
+            f"color: {_TEXT_SECONDARY}; font-size: 14px; border: none; background: transparent;"
+        )
         layout.addWidget(self.text_label)
 
-    def _set_default_style(self):
-        self.setStyleSheet("""
-            DropZone {
-                border: 2px dashed #4A90D9;
-                border-radius: 16px;
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                    stop:0 #1A2B3C, stop:1 #0D1B2A);
-            }
-            DropZone:hover {
-                border-color: #6BB3E0;
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                    stop:0 #1E3348, stop:1 #12232E);
-            }
+    def _set_idle_style(self):
+        self.setStyleSheet(f"""
+            DropZone {{
+                border: 2px dashed {_BORDER};
+                border-radius: {_RADIUS_LG};
+                background: {_SURFACE};
+            }}
+            DropZone:hover {{
+                border-color: {_PRIMARY};
+                background: {_SURFACE_ALT};
+            }}
         """)
 
     def dragEnterEvent(self, event: QDragEnterEvent):
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
-            self.setStyleSheet("""
-                DropZone {
-                    border: 2px dashed #47A141;
-                    border-radius: 16px;
-                    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                        stop:0 #1A3A2E, stop:1 #0D2A1A);
-                }
+            self.setStyleSheet(f"""
+                DropZone {{
+                    border: 2px solid {_PRIMARY};
+                    border-radius: {_RADIUS_LG};
+                    background: {_PRIMARY_MUTED};
+                }}
             """)
 
     def dragLeaveEvent(self, event):
-        self._set_default_style()
+        self._set_idle_style()
 
     def dropEvent(self, event: QDropEvent):
-        self._set_default_style()
+        self._set_idle_style()
         if event.mimeData().urls():
             self.file_dropped.emit(event.mimeData().urls()[0].toLocalFile())
 
@@ -179,14 +222,24 @@ class DropZone(QFrame):
             self.file_dropped.emit(path)
 
     def set_file(self, filename: str):
-        self.icon_label.setText("✅")
+        self.icon_label.setText("OK")
+        self.icon_label.setStyleSheet(
+            f"color: {_SUCCESS}; border: none; background: transparent;"
+        )
         self.text_label.setText(filename)
-        self.text_label.setStyleSheet("color: #7DCE82; border: none; background: transparent;")
+        self.text_label.setStyleSheet(
+            f"color: {_TEXT}; font-size: 14px; border: none; background: transparent;"
+        )
 
     def reset(self):
-        self.icon_label.setText("📄")
-        self.text_label.setText("Trascina qui un PDF\noppure clicca per selezionare")
-        self.text_label.setStyleSheet("color: #8AB4F8; border: none; background: transparent;")
+        self.icon_label.setText("PDF")
+        self.icon_label.setStyleSheet(
+            f"color: {_TEXT_MUTED}; border: none; background: transparent;"
+        )
+        self.text_label.setText("Trascina qui un PDF oppure clicca per selezionare")
+        self.text_label.setStyleSheet(
+            f"color: {_TEXT_SECONDARY}; font-size: 14px; border: none; background: transparent;"
+        )
 
 
 # =============================================================================
@@ -196,222 +249,284 @@ class DropZone(QFrame):
 
 class SettingsDialog(QDialog):
     """Dialog per configurazione API con supporto multi-chiave."""
-    
+
     MAX_API_KEYS = 10
-    
+
     def __init__(self, parent, settings, app_settings):
         super().__init__(parent)
         self.settings = settings
         self.app_settings = app_settings
         self.api_key_rows = []  # List of (widget, input, status_label, remove_btn)
-        
-        self.setWindowTitle("⚙️ Impostazioni API")
-        self.setMinimumSize(600, 500)
-        self.setMaximumSize(700, 700)
+
+        self.setWindowTitle("Impostazioni API")
+        self.setMinimumSize(560, 480)
+        self.setMaximumSize(680, 680)
         self.setModal(True)
-        
+
         self._setup_ui()
         self._apply_theme()
         self._load_existing_keys()
-    
+
     def _apply_theme(self):
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #0A1628;
-            }
-            QLabel {
-                color: #E8EEF4;
-            }
-            QLineEdit {
-                background-color: #1A2B3C;
-                border: 1px solid #3A4A5A;
-                border-radius: 6px;
-                padding: 8px 12px;
-                color: #E8EEF4;
+        self.setStyleSheet(f"""
+            QDialog {{
+                background-color: {_BG};
+            }}
+            QLabel {{
+                color: {_TEXT};
+                font-family: {_FONT};
+            }}
+            QLineEdit {{
+                background-color: {_SURFACE};
+                border: 1px solid {_BORDER};
+                border-radius: {_RADIUS};
+                padding: 10px 12px;
+                color: {_TEXT};
                 font-size: 13px;
-            }
-            QLineEdit:focus {
-                border: 2px solid #4A90D9;
-            }
-            QPushButton {
-                background-color: #4A90D9;
+                font-family: {_FONT};
+            }}
+            QLineEdit:focus {{
+                border: 2px solid {_PRIMARY};
+            }}
+            QPushButton {{
+                background-color: {_PRIMARY};
                 color: white;
                 border: none;
-                border-radius: 6px;
-                padding: 8px 16px;
+                border-radius: {_RADIUS};
+                padding: 10px 16px;
                 font-size: 13px;
-                font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #5BA0E9;
-            }
-            QPushButton:disabled {
-                background-color: #2A3A4A;
-                color: #6A7A8A;
-            }
-            QScrollArea {
+                font-weight: 600;
+                font-family: {_FONT};
+            }}
+            QPushButton:hover {{
+                background-color: {_PRIMARY_HOVER};
+            }}
+            QPushButton:pressed {{
+                background-color: {_PRIMARY_PRESSED};
+            }}
+            QPushButton:disabled {{
+                background-color: {_SURFACE_ALT};
+                color: {_TEXT_MUTED};
+            }}
+            QScrollArea {{
                 border: none;
                 background: transparent;
-            }
+            }}
         """)
-    
+
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setSpacing(12)
-        layout.setContentsMargins(25, 20, 25, 20)
-        
+        layout.setSpacing(16)
+        layout.setContentsMargins(24, 24, 24, 24)
+
         # Title
-        title = QLabel("Configurazione Google Gemini API")
-        title.setFont(QFont("Arial", 16, QFont.Weight.Bold))
+        title = QLabel("Configurazione Gemini API")
+        title.setFont(QFont("Inter", 16, QFont.Weight.DemiBold))
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
-        
+
         # Info label
-        info = QLabel("💡 Aggiungi fino a 10 API Key per evitare rate limiting. Le chiavi verranno usate a rotazione.")
-        info.setStyleSheet("color: #8AB4F8; font-size: 11px;")
+        info = QLabel(
+            "Aggiungi fino a 10 API key per la rotazione automatica "
+            "in caso di rate limiting."
+        )
+        info.setStyleSheet(f"color: {_TEXT_SECONDARY}; font-size: 13px;")
         info.setWordWrap(True)
         info.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(info)
-        
-        layout.addSpacing(8)
-        
+
+        layout.addSpacing(4)
+
         # API Keys section header
         keys_header = QHBoxLayout()
-        keys_label = QLabel("🔑 API Keys:")
-        keys_label.setFont(QFont("Arial", 13, QFont.Weight.Bold))
+        keys_label = QLabel("API Keys")
+        keys_label.setFont(QFont("Inter", 13, QFont.Weight.DemiBold))
         keys_header.addWidget(keys_label)
         keys_header.addStretch()
-        
-        self.add_key_btn = QPushButton("+ Aggiungi API")
-        self.add_key_btn.setStyleSheet("background-color: #2A5A8A; padding: 6px 12px;")
+
+        self.add_key_btn = QPushButton("+ Aggiungi")
+        self.add_key_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.add_key_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {_SURFACE_ALT};
+                padding: 6px 14px;
+                font-size: 12px;
+            }}
+            QPushButton:hover {{
+                background-color: {_BORDER};
+            }}
+            QPushButton:pressed {{
+                background-color: {_BORDER_SUBTLE};
+            }}
+            QPushButton:disabled {{
+                background-color: {_SURFACE};
+                color: {_TEXT_MUTED};
+            }}
+        """)
         self.add_key_btn.clicked.connect(self._add_api_key_row)
         keys_header.addWidget(self.add_key_btn)
         layout.addLayout(keys_header)
-        
+
         # Scrollable area for API keys
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFixedHeight(200)
-        scroll.setStyleSheet("QScrollArea { background: #0D1B2A; border-radius: 8px; }")
-        
+        scroll.setStyleSheet(f"""
+            QScrollArea {{
+                background: {_SURFACE};
+                border: 1px solid {_BORDER_SUBTLE};
+                border-radius: {_RADIUS};
+            }}
+        """)
+
         self.keys_container = QWidget()
         self.keys_layout = QVBoxLayout(self.keys_container)
         self.keys_layout.setSpacing(8)
         self.keys_layout.setContentsMargins(10, 10, 10, 10)
         self.keys_layout.addStretch()
-        
+
         scroll.setWidget(self.keys_container)
         layout.addWidget(scroll)
-        
-        layout.addSpacing(8)
-        
+
+        layout.addSpacing(4)
+
         # Model section
         model_row = QHBoxLayout()
-        model_label = QLabel("🤖 Modello:")
-        model_label.setFont(QFont("Arial", 13))
-        model_label.setFixedWidth(80)
+        model_label = QLabel("Modello")
+        model_label.setFont(QFont("Inter", 13))
+        model_label.setFixedWidth(70)
         model_row.addWidget(model_label)
-        
+
         self.model_input = QLineEdit()
-        self.model_input.setPlaceholderText("es. gemini-2.0-flash, gemini-1.5-pro...")
+        self.model_input.setPlaceholderText("es. gemini-2.0-flash, gemini-1.5-pro")
         self.model_input.setText(self.settings.model_name)
-        self.model_input.setFixedHeight(40)
+        self.model_input.setFixedHeight(44)
         model_row.addWidget(self.model_input)
         layout.addLayout(model_row)
-        
+
         layout.addStretch()
-        
+
         # Status label
         self.status_label = QLabel("")
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.status_label.setFont(QFont("Arial", 12))
+        self.status_label.setFont(QFont("Inter", 12))
         self.status_label.setWordWrap(True)
         self.status_label.setMinimumHeight(24)
         layout.addWidget(self.status_label)
-        
+
         # Buttons row
         btn_row = QHBoxLayout()
         btn_row.setSpacing(12)
-        
+
         cancel_btn = QPushButton("Annulla")
-        cancel_btn.setStyleSheet("background-color: #3A4A5A;")
+        cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        cancel_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {_SURFACE_ALT};
+                color: {_TEXT};
+            }}
+            QPushButton:hover {{
+                background-color: {_BORDER};
+            }}
+            QPushButton:pressed {{
+                background-color: {_BORDER_SUBTLE};
+            }}
+        """)
         cancel_btn.setFixedHeight(44)
         cancel_btn.clicked.connect(self.reject)
         btn_row.addWidget(cancel_btn)
-        
-        self.connect_btn = QPushButton("🔌 Testa e Salva Tutte")
-        self.connect_btn.setStyleSheet("background-color: #47A141;")
+
+        self.connect_btn = QPushButton("Testa e salva")
+        self.connect_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.connect_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {_SUCCESS};
+                color: white;
+            }}
+            QPushButton:hover {{
+                background-color: {_SUCCESS_HOVER};
+            }}
+            QPushButton:pressed {{
+                background-color: {_SUCCESS_PRESSED};
+            }}
+        """)
         self.connect_btn.setFixedHeight(44)
         self.connect_btn.clicked.connect(self._test_and_save_all)
         btn_row.addWidget(self.connect_btn)
-        
+
         layout.addLayout(btn_row)
-    
+
     def _add_api_key_row(self, initial_value=""):
         """Add a new API key input row."""
         # Fix: clicked signal passes bool, convert to empty string
         if not isinstance(initial_value, str):
             initial_value = ""
-        
+
         if len(self.api_key_rows) >= self.MAX_API_KEYS:
-            self.status_label.setText(f"❌ Massimo {self.MAX_API_KEYS} API Key consentite")
-            self.status_label.setStyleSheet("color: #FF6B6B;")
+            self.status_label.setText(f"Massimo {self.MAX_API_KEYS} API key consentite")
+            self.status_label.setStyleSheet(f"color: {_ERROR};")
             return
-        
+
         row_num = len(self.api_key_rows) + 1
-        
+
         row_widget = QWidget()
-        row_widget.setStyleSheet("background: #1A2B3C; border-radius: 6px;")
+        row_widget.setStyleSheet(f"background: {_SURFACE_ALT}; border-radius: {_RADIUS};")
         row_layout = QHBoxLayout(row_widget)
-        row_layout.setContentsMargins(8, 6, 8, 6)
+        row_layout.setContentsMargins(10, 6, 10, 6)
         row_layout.setSpacing(8)
-        
+
         # Key number label
         num_label = QLabel(f"#{row_num}")
         num_label.setFixedWidth(28)
-        num_label.setStyleSheet("color: #6A7A8A; font-weight: bold;")
+        num_label.setStyleSheet(f"color: {_TEXT_MUTED}; font-weight: bold;")
         row_layout.addWidget(num_label)
-        
+
         # Input field
         key_input = QLineEdit()
-        key_input.setPlaceholderText(f"API Key {row_num}...")
+        key_input.setPlaceholderText(f"API key {row_num}")
         key_input.setEchoMode(QLineEdit.EchoMode.Password)
         key_input.setText(initial_value)
-        key_input.setFixedHeight(36)
+        key_input.setFixedHeight(44)
         row_layout.addWidget(key_input)
-        
+
         # Status indicator
-        status_lbl = QLabel("⏳")
-        status_lbl.setFixedWidth(24)
+        status_lbl = QLabel("--")
+        status_lbl.setFixedWidth(28)
         status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        status_lbl.setStyleSheet(f"color: {_TEXT_MUTED};")
         row_layout.addWidget(status_lbl)
-        
+
         # Remove button
-        remove_btn = QPushButton("✕")
-        remove_btn.setFixedSize(32, 32)
-        remove_btn.setStyleSheet("""
-            QPushButton {
+        remove_btn = QPushButton("x")
+        remove_btn.setFixedSize(44, 44)
+        remove_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        remove_btn.setStyleSheet(f"""
+            QPushButton {{
                 background: transparent;
-                color: #FF6B6B;
-                font-size: 16px;
-                border-radius: 16px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 107, 107, 0.2);
-            }
+                color: {_ERROR};
+                font-size: 14px;
+                font-weight: bold;
+                border-radius: {_RADIUS};
+            }}
+            QPushButton:hover {{
+                background: {_ERROR_MUTED};
+            }}
+            QPushButton:pressed {{
+                background: rgba(248,81,73,0.20);
+            }}
         """)
         remove_btn.clicked.connect(lambda: self._remove_api_key_row(row_widget))
         row_layout.addWidget(remove_btn)
-        
+
         # Store reference
         self.api_key_rows.append((row_widget, key_input, status_lbl, num_label))
-        
+
         # Insert before the stretch
         self.keys_layout.insertWidget(self.keys_layout.count() - 1, row_widget)
-        
+
         self._update_row_numbers()
         self._update_add_button()
-    
+
     def _remove_api_key_row(self, row_widget):
         """Remove an API key row."""
         for i, (widget, _, _, _) in enumerate(self.api_key_rows):
@@ -419,21 +534,21 @@ class SettingsDialog(QDialog):
                 self.api_key_rows.pop(i)
                 widget.deleteLater()
                 break
-        
+
         self._update_row_numbers()
         self._update_add_button()
-    
+
     def _update_row_numbers(self):
         """Update the row numbers after add/remove."""
         for i, (_, _, _, num_label) in enumerate(self.api_key_rows):
             num_label.setText(f"#{i + 1}")
-    
+
     def _update_add_button(self):
         """Enable/disable add button based on count."""
         count = len(self.api_key_rows)
         self.add_key_btn.setEnabled(count < self.MAX_API_KEYS)
-        self.add_key_btn.setText(f"+ Aggiungi API ({count}/{self.MAX_API_KEYS})")
-    
+        self.add_key_btn.setText(f"+ Aggiungi ({count}/{self.MAX_API_KEYS})")
+
     def _load_existing_keys(self):
         """Load existing API keys from settings."""
         # Try to load multiple keys first (new format)
@@ -447,49 +562,50 @@ class SettingsDialog(QDialog):
                         self._add_api_key_row(key)
             except:
                 pass
-        
+
         # Fallback: load single key (old format)
         if not self.api_key_rows:
             single_key = self.app_settings.value("api_key", "")
             if single_key:
                 self._add_api_key_row(single_key)
-        
+
         # Always have at least one row
         if not self.api_key_rows:
             self._add_api_key_row()
-        
+
         self._update_add_button()
-    
+
     def _test_and_save_all(self):
         """Test all API keys and save working ones."""
         model = self.model_input.text().strip() or "gemini-2.0-flash"
-        
+
         # Collect all non-empty keys
         keys_to_test = []
         for widget, key_input, status_lbl, _ in self.api_key_rows:
             key = key_input.text().strip()
             if key:
                 keys_to_test.append((key, status_lbl))
-                status_lbl.setText("🔄")
-        
+                status_lbl.setText("..")
+                status_lbl.setStyleSheet(f"color: {_TEXT_MUTED};")
+
         if not keys_to_test:
-            self.status_label.setText("❌ Inserisci almeno una API Key")
-            self.status_label.setStyleSheet("color: #FF6B6B;")
+            self.status_label.setText("Inserisci almeno una API key")
+            self.status_label.setStyleSheet(f"color: {_ERROR};")
             return
-        
+
         self.connect_btn.setEnabled(False)
-        self.connect_btn.setText("⏳ Test in corso...")
-        self.status_label.setText(f"🔄 Verifica {len(keys_to_test)} API Key...")
-        self.status_label.setStyleSheet("color: #8AB4F8;")
+        self.connect_btn.setText("Verifica in corso...")
+        self.status_label.setText(f"Verifica {len(keys_to_test)} API key...")
+        self.status_label.setStyleSheet(f"color: {_TEXT_SECONDARY};")
         QApplication.processEvents()
-        
+
         valid_keys = []
         failed_count = 0
-        
+
         for i, (key, status_lbl) in enumerate(keys_to_test):
-            self.status_label.setText(f"🔄 Test API Key {i + 1}/{len(keys_to_test)}...")
+            self.status_label.setText(f"Test API key {i + 1}/{len(keys_to_test)}...")
             QApplication.processEvents()
-            
+
             try:
                 genai.configure(api_key=key)
                 test_model = genai.GenerativeModel(model)
@@ -497,17 +613,19 @@ class SettingsDialog(QDialog):
                     "OK",
                     generation_config=genai.GenerationConfig(max_output_tokens=5, temperature=0)
                 )
-                
+
                 if response and response.text:
-                    status_lbl.setText("✅")
+                    status_lbl.setText("OK")
+                    status_lbl.setStyleSheet(f"color: {_SUCCESS}; font-weight: bold;")
                     valid_keys.append(key)
                 else:
                     raise Exception("Empty response")
-                    
+
             except Exception as e:
-                status_lbl.setText("❌")
+                status_lbl.setText("NO")
+                status_lbl.setStyleSheet(f"color: {_ERROR}; font-weight: bold;")
                 failed_count += 1
-        
+
         # Save results
         if valid_keys:
             import json
@@ -517,22 +635,28 @@ class SettingsDialog(QDialog):
             self.app_settings.setValue("api_key", valid_keys[0])
             self.settings.gemini_api_key = valid_keys[0]
             self.settings.model_name = model
-            
+
             if failed_count > 0:
-                self.status_label.setText(f"⚠️ {len(valid_keys)} OK, {failed_count} non valide")
-                self.status_label.setStyleSheet("color: #FFA500;")
+                self.status_label.setText(
+                    f"{len(valid_keys)} funzionanti, {failed_count} non valide"
+                )
+                self.status_label.setStyleSheet(f"color: {_WARNING};")
             else:
-                self.status_label.setText(f"✅ Tutte le {len(valid_keys)} API Key funzionanti!")
-                self.status_label.setStyleSheet("color: #7DCE82;")
-            
+                self.status_label.setText(
+                    f"Tutte le {len(valid_keys)} API key funzionanti"
+                )
+                self.status_label.setStyleSheet(f"color: {_SUCCESS};")
+
             from PyQt6.QtCore import QTimer
             QTimer.singleShot(1200, self.accept)
         else:
-            self.status_label.setText(f"❌ Tutte le {failed_count} API Key non valide")
-            self.status_label.setStyleSheet("color: #FF6B6B;")
-        
+            self.status_label.setText(
+                f"Tutte le {failed_count} API key non valide"
+            )
+            self.status_label.setStyleSheet(f"color: {_ERROR};")
+
         self.connect_btn.setEnabled(True)
-        self.connect_btn.setText("🔌 Testa e Salva Tutte")
+        self.connect_btn.setText("Testa e salva")
 
 
 
@@ -549,16 +673,16 @@ class MainWindow(QMainWindow):
         self.input_file: Path | None = None
         self.output_dir = Path.home() / "Desktop"
         self.worker = None
-        
+
         # App settings storage
         self.app_settings = QSettings("PyTextSummer", "PyTextSummer")
         self._load_saved_settings()
 
-        self.setWindowTitle("PyTextSummer - PDF Summarizer")
-        self.setMinimumSize(900, 750)
+        self.setWindowTitle("PyTextSummer")
+        self.setMinimumSize(860, 700)
         self._setup_ui()
         self._apply_theme()
-    
+
     def _load_saved_settings(self):
         """Load saved API key and model from QSettings."""
         # Load multiple keys (new format)
@@ -570,11 +694,11 @@ class MainWindow(QMainWindow):
                 self.api_keys = json.loads(keys_json)
             except:
                 pass
-        
+
         # Fallback to single key
         saved_key = self.app_settings.value("api_key", "")
         saved_model = self.app_settings.value("model", "gemini-2.0-flash")
-        
+
         if saved_key:
             self.settings.gemini_api_key = saved_key
             if not self.api_keys:
@@ -584,72 +708,74 @@ class MainWindow(QMainWindow):
 
 
     def _apply_theme(self):
-        self.setStyleSheet("""
-            QMainWindow {
-                background-color: #0A1628;
-            }
-            QWidget {
+        self.setStyleSheet(f"""
+            QMainWindow {{
+                background-color: {_BG};
+            }}
+            QWidget {{
                 background-color: transparent;
-                color: #E8EEF4;
-            }
-            QLabel {
-                color: #E8EEF4;
-            }
-            QLineEdit {
-                background-color: #1A2B3C;
-                border: 1px solid #3A4A5A;
-                border-radius: 10px;
-                padding: 12px 16px;
-                color: #E8EEF4;
+                color: {_TEXT};
+                font-family: {_FONT};
+            }}
+            QLabel {{
+                color: {_TEXT};
+                font-family: {_FONT};
+            }}
+            QLineEdit {{
+                background-color: {_SURFACE};
+                border: 1px solid {_BORDER};
+                border-radius: {_RADIUS};
+                padding: 10px 14px;
+                color: {_TEXT};
                 font-size: 13px;
-                selection-background-color: #4A90D9;
-            }
-            QLineEdit:focus {
-                border: 2px solid #4A90D9;
-            }
-            QPushButton {
-                background-color: #4A90D9;
+                font-family: {_FONT};
+                selection-background-color: {_PRIMARY};
+            }}
+            QLineEdit:focus {{
+                border: 2px solid {_PRIMARY};
+            }}
+            QPushButton {{
+                background-color: {_PRIMARY};
                 color: white;
                 border: none;
-                border-radius: 10px;
-                padding: 14px 28px;
+                border-radius: {_RADIUS};
+                padding: 12px 24px;
                 font-size: 14px;
-                font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #5BA0E9;
-            }
-            QPushButton:pressed {
-                background-color: #3A80C9;
-            }
-            QPushButton:disabled {
-                background-color: #2A3A4A;
-                color: #6A7A8A;
-            }
-            QTextEdit {
-                background-color: #1A2B3C;
-                border: 1px solid #3A4A5A;
-                border-radius: 12px;
-                padding: 14px;
-                color: #A8B8C8;
-                font-family: "JetBrains Mono", "Monaco", "Consolas", monospace;
+                font-weight: 600;
+                font-family: {_FONT};
+            }}
+            QPushButton:hover {{
+                background-color: {_PRIMARY_HOVER};
+            }}
+            QPushButton:pressed {{
+                background-color: {_PRIMARY_PRESSED};
+            }}
+            QPushButton:disabled {{
+                background-color: {_SURFACE_ALT};
+                color: {_TEXT_MUTED};
+            }}
+            QTextEdit {{
+                background-color: {_SURFACE};
+                border: 1px solid {_BORDER};
+                border-radius: {_RADIUS};
+                padding: 12px;
+                color: {_TEXT_SECONDARY};
+                font-family: {_FONT_MONO};
                 font-size: 12px;
-                selection-background-color: #4A90D9;
-            }
-            QProgressBar {
-                background-color: #1A2B3C;
+                selection-background-color: {_PRIMARY};
+            }}
+            QProgressBar {{
+                background-color: {_SURFACE};
                 border: none;
-                border-radius: 8px;
-                height: 16px;
+                border-radius: {_RADIUS_SM};
+                height: 8px;
                 text-align: center;
-                color: white;
-                font-weight: bold;
-            }
-            QProgressBar::chunk {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #4A90D9, stop:1 #6BB3E0);
-                border-radius: 8px;
-            }
+                color: transparent;
+            }}
+            QProgressBar::chunk {{
+                background-color: {_PRIMARY};
+                border-radius: {_RADIUS_SM};
+            }}
         """)
 
     def _setup_ui(self):
@@ -659,294 +785,239 @@ class MainWindow(QMainWindow):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
         self.setCentralWidget(scroll)
-        
+
         # Main container inside scroll
         container = QWidget()
         scroll.setWidget(container)
-        
-        layout = QVBoxLayout(container)
-        layout.setContentsMargins(40, 30, 40, 30)
-        layout.setSpacing(16)
 
-        # ===== HEADER SECTION (fixed height: ~80px) =====
-        header_frame = QFrame()
-        header_frame.setFixedHeight(80)
-        header_main = QHBoxLayout(header_frame)
-        header_main.setContentsMargins(0, 0, 0, 0)
-        
-        header_main.addStretch()
-        
-        center_widget = QWidget()
-        header_layout = QVBoxLayout(center_widget)
-        header_layout.setSpacing(6)
-        header_layout.setContentsMargins(0, 0, 0, 0)
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(48, 32, 48, 32)
+        layout.setSpacing(20)
+
+        # ===== HEADER =====
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+
+        # Left: title + subtitle
+        title_block = QVBoxLayout()
+        title_block.setSpacing(2)
 
         title = QLabel("PyTextSummer")
-        title.setFont(QFont("Arial", 26, QFont.Weight.Bold))
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setStyleSheet("color: #FFFFFF;")
-        title.setFixedHeight(36)
-        header_layout.addWidget(title)
+        title.setFont(QFont("Inter", 22, QFont.Weight.Bold))
+        title.setStyleSheet(f"color: {_TEXT};")
+        title_block.addWidget(title)
 
-        subtitle = QLabel("Powered by PyMuPDF4LLM + LangChain REFINE + Gemini")
-        subtitle.setStyleSheet("color: #8AB4F8; font-size: 13px;")
-        subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        subtitle.setFixedHeight(20)
-        header_layout.addWidget(subtitle)
-        
-        header_main.addWidget(center_widget)
-        header_main.addStretch()
-        
-        self.settings_btn = QPushButton("⚙️")
-        self.settings_btn.setFixedSize(44, 44)
-        self.settings_btn.setToolTip("Impostazioni API")
-        self.settings_btn.setStyleSheet("""
-            QPushButton {
+        subtitle = QLabel("PDF summarizer — PyMuPDF4LLM + LangChain + Gemini")
+        subtitle.setStyleSheet(f"color: {_TEXT_MUTED}; font-size: 13px;")
+        title_block.addWidget(subtitle)
+
+        header.addLayout(title_block)
+        header.addStretch()
+
+        # Right: settings button
+        self.settings_btn = QPushButton("Impostazioni")
+        self.settings_btn.setFixedHeight(44)
+        self.settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.settings_btn.setStyleSheet(f"""
+            QPushButton {{
                 background-color: transparent;
-                border: 2px solid #3A4A5A;
-                border-radius: 22px;
-                font-size: 20px;
-            }
-            QPushButton:hover {
-                background-color: #1A2B3C;
-                border-color: #4A90D9;
-            }
+                border: 1px solid {_BORDER};
+                border-radius: {_RADIUS};
+                color: {_TEXT_SECONDARY};
+                padding: 0 16px;
+                font-size: 13px;
+                font-weight: 500;
+            }}
+            QPushButton:hover {{
+                background-color: {_SURFACE};
+                border-color: {_PRIMARY};
+                color: {_TEXT};
+            }}
+            QPushButton:pressed {{
+                background-color: {_SURFACE_ALT};
+            }}
         """)
         self.settings_btn.clicked.connect(self._open_settings)
-        header_main.addWidget(self.settings_btn, alignment=Qt.AlignmentFlag.AlignTop)
+        header.addWidget(self.settings_btn, alignment=Qt.AlignmentFlag.AlignTop)
 
-        layout.addWidget(header_frame)
+        layout.addLayout(header)
 
-        # ===== INFO CARDS SECTION (fixed height: 90px) =====
-        info_frame = QFrame()
-        info_frame.setFixedHeight(90)
-        info_frame.setStyleSheet("""
-            QFrame {
-                background-color: #1A2B3C;
-                border-radius: 12px;
-                border: 1px solid #2A3A4A;
-            }
-        """)
-        info_layout = QHBoxLayout(info_frame)
-        info_layout.setContentsMargins(20, 12, 20, 12)
-        info_layout.setSpacing(20)
+        # Divider
+        divider = QFrame()
+        divider.setFixedHeight(1)
+        divider.setStyleSheet(f"background-color: {_BORDER_SUBTLE};")
+        layout.addWidget(divider)
 
-        features = [
-            ("🔍", "PyMuPDF4LLM", "Estrazione ottimale"),
-            ("🔄", "REFINE Chain", "Contesto preservato"),
-            ("✨", "Gemini AI", "Qualità massima"),
-            ("📝", "LaTeX Ready", "Pronto per Overleaf"),
-        ]
-
-        for icon, title_text, desc in features:
-            card = QVBoxLayout()
-            card.setSpacing(2)
-
-            icon_lbl = QLabel(icon)
-            icon_lbl.setFont(QFont("Arial", 20))
-            icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            icon_lbl.setFixedHeight(28)
-            card.addWidget(icon_lbl)
-
-            title_lbl = QLabel(title_text)
-            title_lbl.setFont(QFont("Arial", 10, QFont.Weight.Bold))
-            title_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            title_lbl.setStyleSheet("color: #FFFFFF;")
-            title_lbl.setFixedHeight(16)
-            card.addWidget(title_lbl)
-
-            desc_lbl = QLabel(desc)
-            desc_lbl.setStyleSheet("color: #8A9AAA; font-size: 10px;")
-            desc_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            desc_lbl.setFixedHeight(14)
-            card.addWidget(desc_lbl)
-
-            info_layout.addLayout(card)
-
-        layout.addWidget(info_frame)
-
-        # ===== DROP ZONE SECTION (fixed height: 120px) =====
+        # ===== DROP ZONE =====
         self.drop_zone = DropZone()
-        self.drop_zone.setFixedHeight(120)
         self.drop_zone.file_dropped.connect(self._set_file)
         layout.addWidget(self.drop_zone)
 
-        # ===== FILE INFO ROW (fixed height: 36px) =====
+        # ===== FILE INFO ROW =====
         file_row = QHBoxLayout()
         file_row.setContentsMargins(0, 0, 0, 0)
         self.file_label = QLabel("Nessun file selezionato")
-        self.file_label.setStyleSheet("color: #6A7A8A; font-size: 13px;")
-        self.file_label.setFixedHeight(30)
+        self.file_label.setStyleSheet(f"color: {_TEXT_MUTED}; font-size: 13px;")
+        self.file_label.setFixedHeight(44)
         file_row.addWidget(self.file_label)
 
-        self.clear_btn = QPushButton("✕")
-        self.clear_btn.setFixedSize(30, 30)
-        self.clear_btn.setStyleSheet("""
-            QPushButton {
+        self.clear_btn = QPushButton("Rimuovi")
+        self.clear_btn.setFixedHeight(44)
+        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_btn.setStyleSheet(f"""
+            QPushButton {{
                 background: transparent;
-                color: #FF6B6B;
-                font-size: 18px;
-                border-radius: 15px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 107, 107, 0.1);
-            }
+                color: {_ERROR};
+                font-size: 12px;
+                font-weight: 500;
+                padding: 0 12px;
+                border-radius: {_RADIUS};
+            }}
+            QPushButton:hover {{
+                background: {_ERROR_MUTED};
+            }}
+            QPushButton:pressed {{
+                background: rgba(248,81,73,0.20);
+            }}
         """)
         self.clear_btn.clicked.connect(self._clear_file)
         self.clear_btn.hide()
         file_row.addWidget(self.clear_btn)
         layout.addLayout(file_row)
 
-        # ===== OUTPUT DESTINATION SECTION (fixed height: ~70px) =====
-        dest_section = QWidget()
-        dest_section.setFixedHeight(70)
-        dest_layout = QVBoxLayout(dest_section)
-        dest_layout.setContentsMargins(0, 0, 0, 0)
-        dest_layout.setSpacing(8)
-        
-        dest_label = QLabel("📁 Cartella di output")
-        dest_label.setFont(QFont("Arial", 12, QFont.Weight.Bold))
+        # ===== OUTPUT DESTINATION =====
+        dest_label = QLabel("Cartella di output")
+        dest_label.setFont(QFont("Inter", 13, QFont.Weight.DemiBold))
         dest_label.setFixedHeight(20)
-        dest_layout.addWidget(dest_label)
+        layout.addWidget(dest_label)
 
         dest_row = QHBoxLayout()
-        dest_row.setSpacing(10)
+        dest_row.setSpacing(8)
         self.dest_entry = QLineEdit(str(self.output_dir))
-        self.dest_entry.setFixedHeight(38)
+        self.dest_entry.setFixedHeight(44)
         dest_row.addWidget(self.dest_entry)
 
         browse_btn = QPushButton("Sfoglia")
-        browse_btn.setFixedSize(100, 38)
+        browse_btn.setFixedSize(100, 44)
+        browse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        browse_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {_SURFACE_ALT};
+                color: {_TEXT};
+                font-weight: 500;
+            }}
+            QPushButton:hover {{
+                background-color: {_BORDER};
+            }}
+            QPushButton:pressed {{
+                background-color: {_BORDER_SUBTLE};
+            }}
+        """)
         browse_btn.clicked.connect(self._select_output)
         dest_row.addWidget(browse_btn)
-        dest_layout.addLayout(dest_row)
-        
-        layout.addWidget(dest_section)
+        layout.addLayout(dest_row)
 
-        # ===== CREA PDF CHECKBOX (fixed height: 30px) =====
-        pdf_row = QHBoxLayout()
-        pdf_row.setContentsMargins(0, 0, 0, 0)
-        
-        self.create_pdf_checkbox = QCheckBox("📄 Crea PDF (compila LaTeX automaticamente)")
-        self.create_pdf_checkbox.setStyleSheet("""
-            QCheckBox {
-                color: #E8EEF4;
+        # ===== CREA PDF CHECKBOX =====
+        self.create_pdf_checkbox = QCheckBox("Compila LaTeX in PDF automaticamente")
+        self.create_pdf_checkbox.setStyleSheet(f"""
+            QCheckBox {{
+                color: {_TEXT};
                 font-size: 13px;
-            }
-            QCheckBox::indicator {
-                width: 18px;
-                height: 18px;
-            }
-            QCheckBox::indicator:unchecked {
-                border: 2px solid #4A5A6A;
-                border-radius: 4px;
+                spacing: 8px;
+            }}
+            QCheckBox::indicator {{
+                width: 20px;
+                height: 20px;
+                border-radius: {_RADIUS_SM};
+            }}
+            QCheckBox::indicator:unchecked {{
+                border: 2px solid {_BORDER};
                 background: transparent;
-            }
-            QCheckBox::indicator:checked {
-                border: 2px solid #4A90D9;
-                border-radius: 4px;
-                background: #4A90D9;
-            }
+            }}
+            QCheckBox::indicator:unchecked:hover {{
+                border-color: {_TEXT_MUTED};
+            }}
+            QCheckBox::indicator:checked {{
+                border: 2px solid {_PRIMARY};
+                background: {_PRIMARY};
+            }}
         """)
-        self.create_pdf_checkbox.setToolTip("Richiede pdflatex installato (MacTeX). Corregge automaticamente errori di compilazione.")
-        pdf_row.addWidget(self.create_pdf_checkbox)
-        pdf_row.addStretch()
-        layout.addLayout(pdf_row)
+        self.create_pdf_checkbox.setToolTip(
+            "Richiede pdflatex o tectonic installato. Corregge automaticamente errori."
+        )
+        layout.addWidget(self.create_pdf_checkbox)
 
-
-        # ===== PROCESS BUTTON (fixed height: 56px) =====
-        self.process_btn = QPushButton("🚀  Genera Riassunto")
-        self.process_btn.setFont(QFont("Arial", 15, QFont.Weight.Bold))
-        self.process_btn.setFixedHeight(56)
-        self.process_btn.setStyleSheet("""
-            QPushButton {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #4A90D9, stop:1 #6BB3E0);
-                border-radius: 12px;
-            }
-            QPushButton:hover {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #5BA0E9, stop:1 #7BC3F0);
-            }
-            QPushButton:disabled {
-                background: #2A3A4A;
-            }
-        """)
+        # ===== PROCESS BUTTON =====
+        self.process_btn = QPushButton("Genera riassunto")
+        self.process_btn.setFont(QFont("Inter", 15, QFont.Weight.DemiBold))
+        self.process_btn.setFixedHeight(52)
+        self.process_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.process_btn.clicked.connect(self._start_processing)
         layout.addWidget(self.process_btn)
 
-        # ===== PROGRESS SECTION (variable, hidden by default) =====
-        progress_section = QWidget()
-        progress_layout = QVBoxLayout(progress_section)
-        progress_layout.setContentsMargins(0, 0, 0, 0)
-        progress_layout.setSpacing(6)
-        
+        # ===== PROGRESS SECTION =====
         self.progress_bar = QProgressBar()
-        self.progress_bar.setFormat("%p%")
-        self.progress_bar.setFixedHeight(20)
+        self.progress_bar.setFormat("")
+        self.progress_bar.setFixedHeight(8)
         self.progress_bar.hide()
-        progress_layout.addWidget(self.progress_bar)
+        layout.addWidget(self.progress_bar)
 
         self.progress_label = QLabel("")
-        self.progress_label.setStyleSheet("color: #8AB4F8; font-size: 12px;")
-        self.progress_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.progress_label.setFixedHeight(18)
+        self.progress_label.setStyleSheet(f"color: {_TEXT_SECONDARY}; font-size: 13px;")
+        self.progress_label.setFixedHeight(20)
         self.progress_label.hide()
-        progress_layout.addWidget(self.progress_label)
-        
-        layout.addWidget(progress_section)
+        layout.addWidget(self.progress_label)
 
-        # ===== LOG SECTION (expands to fill remaining space) =====
-        log_section = QWidget()
-        log_section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        log_section.setMinimumHeight(140)
-        log_layout = QVBoxLayout(log_section)
-        log_layout.setContentsMargins(0, 0, 0, 0)
-        log_layout.setSpacing(8)
-        
-        log_header = QLabel("📋 Log di elaborazione")
-        log_header.setFont(QFont("Arial", 12, QFont.Weight.Bold))
+        # ===== LOG SECTION =====
+        log_header_row = QHBoxLayout()
+        log_header = QLabel("Log")
+        log_header.setFont(QFont("Inter", 13, QFont.Weight.DemiBold))
         log_header.setFixedHeight(22)
-        log_layout.addWidget(log_header)
+        log_header_row.addWidget(log_header)
+        log_header_row.addStretch()
+        layout.addLayout(log_header_row)
 
         self.log_text = QTextEdit()
         self.log_text.setReadOnly(True)
-        self.log_text.setMinimumHeight(100)
-        log_layout.addWidget(self.log_text)
-        
-        layout.addWidget(log_section)
+        self.log_text.setMinimumHeight(120)
+        self.log_text.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        layout.addWidget(self.log_text)
 
-        # ===== BOTTOM BUTTONS (fixed height: 44px) =====
-        bottom_section = QWidget()
-        bottom_section.setFixedHeight(44)
-        bottom = QHBoxLayout(bottom_section)
+        # ===== BOTTOM BUTTONS =====
+        bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, 0, 0)
         bottom.setSpacing(12)
 
-        self.open_btn = QPushButton("📂 Apri Cartella")
-        self.open_btn.setFixedHeight(40)
+        self.open_btn = QPushButton("Apri cartella")
+        self.open_btn.setFixedHeight(44)
+        self.open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_btn.setEnabled(False)
         self.open_btn.clicked.connect(self._open_folder)
         bottom.addWidget(self.open_btn)
 
         bottom.addStretch()
 
-        overleaf_btn = QPushButton("🌐 Apri Overleaf")
-        overleaf_btn.setFixedHeight(40)
-        overleaf_btn.setStyleSheet("""
-            QPushButton {
-                background-color: #47A141;
-            }
-            QPushButton:hover {
-                background-color: #57B151;
-            }
+        overleaf_btn = QPushButton("Apri Overleaf")
+        overleaf_btn.setFixedHeight(44)
+        overleaf_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        overleaf_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {_SUCCESS};
+                color: white;
+            }}
+            QPushButton:hover {{
+                background-color: {_SUCCESS_HOVER};
+            }}
+            QPushButton:pressed {{
+                background-color: {_SUCCESS_PRESSED};
+            }}
         """)
         overleaf_btn.clicked.connect(
             lambda: __import__("webbrowser").open("https://overleaf.com/project")
         )
         bottom.addWidget(overleaf_btn)
 
-        layout.addWidget(bottom_section)
+        layout.addLayout(bottom)
 
 
     def _log(self, msg: str):
@@ -957,7 +1028,7 @@ class MainWindow(QMainWindow):
     def _set_file(self, path: str):
         p = Path(path)
         if not p.exists():
-            self._log(f"❌ File non trovato: {path}")
+            self._log(f"File non trovato: {path}")
             return
 
         if p.suffix.lower() != ".pdf":
@@ -969,16 +1040,16 @@ class MainWindow(QMainWindow):
         with fitz.open(p) as doc:
             pages = len(doc)
 
-        self.file_label.setText(f"✅ {p.name} — {pages} pagine")
-        self.file_label.setStyleSheet("color: #7DCE82; font-size: 13px;")
+        self.file_label.setText(f"{p.name} — {pages} pagine")
+        self.file_label.setStyleSheet(f"color: {_SUCCESS}; font-size: 13px;")
         self.drop_zone.set_file(p.name)
         self.clear_btn.show()
-        self._log(f"📄 Selezionato: {p.name} ({pages} pagine)")
+        self._log(f"Selezionato: {p.name} ({pages} pagine)")
 
     def _clear_file(self):
         self.input_file = None
         self.file_label.setText("Nessun file selezionato")
-        self.file_label.setStyleSheet("color: #6A7A8A; font-size: 13px;")
+        self.file_label.setStyleSheet(f"color: {_TEXT_MUTED}; font-size: 13px;")
         self.drop_zone.reset()
         self.clear_btn.hide()
 
@@ -996,7 +1067,8 @@ class MainWindow(QMainWindow):
         if not self.settings.gemini_api_key:
             QMessageBox.critical(
                 self, "Errore",
-                "API Key mancante.\n\nCrea un file .env con:\nGEMINI_API_KEY=la_tua_chiave"
+                "API key mancante.\n\nCrea un file .env con:\nGEMINI_API_KEY=la_tua_chiave\n\n"
+                "Oppure usa Impostazioni per configurare le chiavi."
             )
             return
 
@@ -1004,21 +1076,19 @@ class MainWindow(QMainWindow):
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         self.process_btn.setEnabled(False)
-        self.process_btn.setText("⏳ Elaborazione in corso...")
+        self.process_btn.setText("Elaborazione in corso...")
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_bar.show()
         self.progress_label.show()
         self.log_text.clear()
 
-        self._log("🚀 Avvio pipeline LangChain...\n")
-        self._log("📚 Strategia: REFINE (iterativa, preserva contesto)")
-        self._log("🔍 Estrazione: PyMuPDF4LLM (PDF → Markdown)")
+        self._log("Avvio pipeline LangChain...")
+        self._log("Strategia: STUFF (documento completo, zero perdite)")
+        self._log("Estrazione: PyMuPDF4LLM (PDF > Markdown)")
         if len(self.api_keys) > 1:
-            self._log(f"🔑 API Keys configurate: {len(self.api_keys)} (rotazione automatica)\n")
-        else:
-            self._log("")
-
+            self._log(f"API keys configurate: {len(self.api_keys)} (rotazione automatica)")
+        self._log("")
 
         self.worker = ProcessingThread(
             self.input_file,
@@ -1036,48 +1106,49 @@ class MainWindow(QMainWindow):
         if pct >= 0:
             self.progress_bar.setValue(pct)
         self.progress_label.setText(msg)
-        self._log(f"⏳ {msg}")
+        self._log(msg)
 
     def _on_success(self, path: str, stats: dict):
         self.progress_bar.hide()
         self.progress_label.hide()
         self.process_btn.setEnabled(True)
-        self.process_btn.setText("🚀  Genera Riassunto")
+        self.process_btn.setText("Genera riassunto")
         self.open_btn.setEnabled(True)
 
-        self._log(f"\n{'═' * 55}")
-        self._log("✅ ELABORAZIONE COMPLETATA CON SUCCESSO!")
-        self._log(f"{'═' * 55}")
-        self._log(f"\n📁 Output: {path}")
-        self._log(f"\n📊 STATISTICHE:")
-        self._log(f"   📄 Pagine elaborate: {stats.get('total_pages', 'N/A')}")
-        self._log(f"   🧩 Chunk processati: {stats.get('total_chunks', 'N/A')}")
-        self._log(f"   🌐 Chiamate API: {stats.get('api_calls', 'N/A')}")
-        self._log(f"   ⏱️  Tempo totale: {stats.get('processing_time_seconds', 'N/A')}s")
-        self._log(f"   📝 Caratteri input: {stats.get('total_characters_input', 0):,}")
-        self._log(f"   📝 Caratteri output: {stats.get('total_characters_output', 0):,}")
+        sep = "-" * 50
+        self._log(f"\n{sep}")
+        self._log("ELABORAZIONE COMPLETATA")
+        self._log(sep)
+        self._log(f"\nOutput: {path}")
+        self._log(f"\nStatistiche:")
+        self._log(f"  Pagine elaborate:  {stats.get('total_pages', 'N/A')}")
+        self._log(f"  Chunk processati:  {stats.get('total_chunks', 'N/A')}")
+        self._log(f"  Chiamate API:      {stats.get('api_calls', 'N/A')}")
+        self._log(f"  Tempo totale:      {stats.get('processing_time_seconds', 'N/A')}s")
+        self._log(f"  Caratteri input:   {stats.get('total_characters_input', 0):,}")
+        self._log(f"  Caratteri output:  {stats.get('total_characters_output', 0):,}")
 
         if stats.get('output_files'):
-            self._log(f"\n📂 File generati:")
+            self._log(f"\nFile generati:")
             for key, filepath in stats['output_files'].items():
-                self._log(f"   • {key}: {Path(filepath).name}")
+                self._log(f"  {key}: {Path(filepath).name}")
 
         QMessageBox.information(
             self, "Completato",
             f"Riassunto generato con successo!\n\n"
-            f"📁 {path}\n\n"
-            f"📄 {stats.get('total_pages', 0)} pagine → {stats.get('total_chunks', 0)} chunk\n"
-            f"🌐 {stats.get('api_calls', 0)} chiamate API\n"
-            f"⏱️ {stats.get('processing_time_seconds', 0)}s"
+            f"{path}\n\n"
+            f"{stats.get('total_pages', 0)} pagine, "
+            f"{stats.get('api_calls', 0)} chiamate API, "
+            f"{stats.get('processing_time_seconds', 0)}s"
         )
 
     def _on_error(self, error: str):
         self.progress_bar.hide()
         self.progress_label.hide()
         self.process_btn.setEnabled(True)
-        self.process_btn.setText("🚀  Genera Riassunto")
+        self.process_btn.setText("Genera riassunto")
 
-        self._log(f"\n❌ ERRORE:\n{error}")
+        self._log(f"\nERRORE:\n{error}")
         QMessageBox.critical(self, "Errore", f"Elaborazione fallita:\n\n{error[:500]}")
 
     def _open_folder(self):
@@ -1087,12 +1158,12 @@ class MainWindow(QMainWindow):
             subprocess.run(["explorer", str(self.output_dir)])
         else:
             subprocess.run(["xdg-open", str(self.output_dir)])
-    
+
     def _open_settings(self):
         """Open the settings dialog."""
         dialog = SettingsDialog(self, self.settings, self.app_settings)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._log(f"✅ API configurata - Modello: {self.settings.model_name}")
+            self._log(f"API configurata — Modello: {self.settings.model_name}")
 
 
 # =============================================================================
