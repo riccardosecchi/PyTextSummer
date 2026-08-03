@@ -1,0 +1,1 @@
+"""PyTextSummer test suite."""

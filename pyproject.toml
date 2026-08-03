@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytextsummer"
+version = "2.0.0"
+description = "Desktop and CLI PDF-to-LaTeX summarizer powered by Gemini"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Riccardo Secchi" }]
+dependencies = [
+    "google-genai>=1.75,<2",
+    "httpx>=0.28,<1",
+    "keyring>=25.7,<26",
+    "PyMuPDF>=1.28,<2",
+    "pymupdf4llm[layout]>=0.3.4,<1",
+    "PyQt6>=6.11,<7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pyinstaller>=6.21,<7",
+    "ruff>=0.16,<1",
+]
+
+[project.scripts]
+pytextsummer = "summarizer:main"
+pytextsummer-gui = "gemini_latex_gui:main"
+
+[project.urls]
+Homepage = "https://github.com/riccardosecchi/PyTextSummer"
+Issues = "https://github.com/riccardosecchi/PyTextSummer/issues"
+
+[tool.setuptools]
+py-modules = ["gemini_latex_gui", "summarizer"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["B", "C4", "E", "F", "I", "RUF", "S", "SIM", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]
+
+[tool.ruff.format]
+quote-style = "double"

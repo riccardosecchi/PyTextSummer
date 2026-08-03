@@ -1,132 +1,127 @@
 #!/usr/bin/env python3
-"""
-PyTextSummer Build Script
-=========================
-Automates the creation of macOS .dmg installer using PyInstaller.
-"""
+"""Build, optionally sign, and notarize the macOS application."""
 
+from __future__ import annotations
+
+import argparse
 import os
-import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
-
-def run_command(cmd: list[str], cwd: Path | None = None) -> bool:
-    """Run a shell command and return success status."""
-    print(f"\n{'='*60}")
-    print(f"Running: {' '.join(cmd)}")
-    print(f"{'='*60}")
-    try:
-        subprocess.run(cmd, check=True, cwd=cwd)
-        return True
-    except subprocess.CalledProcessError as e:
-        print(f"❌ Error: {e}")
-        return False
+APP_NAME = "PyTextSummer"
+BUNDLE_ID = "com.riccardosecchi.pytextsummer"
 
 
-def main():
-    """Main build process."""
-    print("\n🚀 PyTextSummer Build Process Starting...\n")
-    
-    # Get project root
-    project_dir = Path(__file__).parent.resolve()
-    os.chdir(project_dir)
-    
-    # 1. Clean previous builds
-    print("\n🧹 Cleaning previous builds...")
-    for path in ["build", "dist", "__pycache__"]:
-        if Path(path).exists():
-            shutil.rmtree(path)
-            print(f"   Removed: {path}/")
-    
-    # 2. Check venv activation
-    if not hasattr(sys, 'real_prefix') and not (hasattr(sys, 'base_prefix') and sys.base_prefix != sys.prefix):
-        print("\n⚠️  Warning: Virtual environment not activated!")
-        print("   Please run: source venv/bin/activate")
-        sys.exit(1)
-    
-    # 3. Install/upgrade build dependencies
-    print("\n📦 Installing build dependencies...")
-    if not run_command([sys.executable, "-m", "pip", "install", "--upgrade", "pyinstaller"]):
-        print("❌ Failed to install PyInstaller")
-        sys.exit(1)
-    
-    # 4. Run PyInstaller
-    print("\n🔨 Building macOS app bundle with PyInstaller...")
-    pyinstaller_cmd = [
-        sys.executable, "-m", "PyInstaller",
-        "--name=PyTextSummer",
+def run(command: list[str], cwd: Path) -> None:
+    print("$", " ".join(command))
+    # Every command is assembled locally and shell expansion is disabled.
+    subprocess.run(command, cwd=cwd, check=True)  # noqa: S603
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build the PyTextSummer macOS DMG")
+    parser.add_argument(
+        "--codesign-identity",
+        default=os.getenv("CODESIGN_IDENTITY"),
+        help="Apple Developer ID Application identity",
+    )
+    parser.add_argument(
+        "--notary-profile",
+        default=os.getenv("NOTARY_PROFILE"),
+        help="notarytool keychain profile",
+    )
+    arguments = parser.parse_args()
+
+    if sys.platform != "darwin":
+        parser.error("the DMG build is supported only on macOS")
+    if arguments.notary_profile and not arguments.codesign_identity:
+        parser.error("--notary-profile requires --codesign-identity")
+
+    project_dir = Path(__file__).resolve().parent
+    with (project_dir / "pyproject.toml").open("rb") as pyproject_file:
+        version = tomllib.load(pyproject_file)["project"]["version"]
+    dist_dir = project_dir / "dist"
+    app_path = dist_dir / f"{APP_NAME}.app"
+    dmg_path = dist_dir / f"{APP_NAME}.dmg"
+
+    command = [
+        sys.executable,
+        "-m",
+        "PyInstaller",
+        "--name",
+        APP_NAME,
         "--windowed",
         "--onedir",
         "--clean",
         "--noconfirm",
-        "--osx-bundle-identifier=com.riccardosecchi.pytextsummer",
-        "gemini_latex_gui.py"
+        "--osx-bundle-identifier",
+        BUNDLE_ID,
+        "--collect-all",
+        "pymupdf4llm",
+        "--collect-all",
+        "keyring",
     ]
-    
-    if not run_command(pyinstaller_cmd):
-        print("❌ PyInstaller build failed")
-        sys.exit(1)
-    
-    # 5. Verify .app was created
-    app_path = project_dir / "dist" / "PyTextSummer.app"
-    if not app_path.exists():
-        print(f"❌ App bundle not found at: {app_path}")
-        sys.exit(1)
-    
-    print(f"\n✅ App bundle created: {app_path}")
-    
-    # 6. Create DMG
-    print("\n📀 Creating DMG installer...")
-    
-    # Check if create-dmg is installed
-    try:
-        subprocess.run(["create-dmg", "--version"], capture_output=True, check=True)
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        print("\n📥 Installing create-dmg...")
-        if not run_command(["brew", "install", "create-dmg"]):
-            print("⚠️  Could not install create-dmg via Homebrew")
-            print("   You can create the DMG manually or install create-dmg first")
-            print(f"   App is ready at: {app_path}")
-            return
-    
-    # Create DMG
-    dmg_name = "PyTextSummer.dmg"
-    if Path(dmg_name).exists():
-        Path(dmg_name).unlink()
-    
-    create_dmg_cmd = [
-        "create-dmg",
-        "--volname", "PyTextSummer",
-        "--window-pos", "200", "120",
-        "--window-size", "800", "400",
-        "--icon-size", "100",
-        "--app-drop-link", "600", "185",
-        dmg_name,
-        "dist/PyTextSummer.app"
-    ]
-    
-    if run_command(create_dmg_cmd):
-        print(f"\n✅ DMG created successfully: {project_dir / dmg_name}")
-        print(f"   Size: {Path(dmg_name).stat().st_size / 1024 / 1024:.1f} MB")
-    else:
-        print("\n⚠️  DMG creation had issues, but app bundle is ready")
-        print(f"   You can still use: {app_path}")
-    
-    # 7. Summary
-    print("\n" + "="*60)
-    print("🎉 BUILD COMPLETE!")
-    print("="*60)
-    print(f"\n📦 App Bundle: {app_path}")
-    if Path(dmg_name).exists():
-        print(f"💿 DMG Installer: {project_dir / dmg_name}")
-        print(f"\n🚀 Next steps:")
-        print(f"   1. Test the app: open {app_path}")
-        print(f"   2. Test the DMG: open {dmg_name}")
-        print(f"   3. Create GitHub release: gh release create v1.0.0 {dmg_name}")
-    print()
+    if arguments.codesign_identity:
+        command.extend(["--codesign-identity", arguments.codesign_identity])
+    command.append("gemini_latex_gui.py")
+    run(command, project_dir)
+
+    if not app_path.is_dir():
+        raise RuntimeError(f"PyInstaller did not create {app_path}")
+
+    info_plist = app_path / "Contents" / "Info.plist"
+    for key, value in {
+        "CFBundleShortVersionString": version,
+        "CFBundleVersion": version,
+        "LSApplicationCategoryType": "public.app-category.education",
+    }.items():
+        run(["plutil", "-replace", key, "-string", value, str(info_plist)], project_dir)
+
+    signing_identity = arguments.codesign_identity or "-"
+    signing_command = ["codesign", "--force", "--sign", signing_identity]
+    if arguments.codesign_identity:
+        signing_command.extend(["--options", "runtime", "--timestamp"])
+    signing_command.append(str(app_path))
+    run(signing_command, project_dir)
+
+    run(
+        [
+            "hdiutil",
+            "create",
+            "-volname",
+            APP_NAME,
+            "-srcfolder",
+            str(app_path),
+            "-ov",
+            "-format",
+            "UDZO",
+            str(dmg_path),
+        ],
+        project_dir,
+    )
+
+    if arguments.notary_profile:
+        run(
+            [
+                "xcrun",
+                "notarytool",
+                "submit",
+                str(dmg_path),
+                "--keychain-profile",
+                arguments.notary_profile,
+                "--wait",
+            ],
+            project_dir,
+        )
+        run(["xcrun", "stapler", "staple", str(dmg_path)], project_dir)
+
+    print(f"Built {dmg_path}")
+    if not arguments.codesign_identity:
+        print("Unsigned local build. Pass --codesign-identity for distribution.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
