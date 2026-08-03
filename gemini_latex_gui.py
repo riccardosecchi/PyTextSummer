@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import json
 import logging
+import shlex
+import shutil
+import subprocess
 import sys
+import tempfile
+import uuid
 from pathlib import Path
 
 import keyring
 import pymupdf
 from keyring.errors import KeyringError
-from PyQt6.QtCore import QSettings, Qt, QThread, QUrl, pyqtSignal
+from PyQt6.QtCore import QSettings, Qt, QThread, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import (
     QCloseEvent,
     QDesktopServices,
@@ -43,12 +48,14 @@ from PyQt6.QtWidgets import (
 )
 
 from summarizer import (
+    DEFAULT_AGY_MODEL,
     DEFAULT_MODEL,
     PyTextSummerError,
     Settings,
     Summarizer,
     SummaryResult,
     compile_latex,
+    find_agy,
     verify_api_key,
 )
 
@@ -58,7 +65,16 @@ APPLICATION = "PyTextSummer"
 KEYRING_SERVICE = "PyTextSummer"
 KEYRING_ACCOUNT = "gemini-api-keys"
 MAX_API_KEYS = 10
-MODEL_OPTIONS = ("gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite")
+API_MODEL_OPTIONS = ("gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite")
+AGY_MODEL_OPTIONS = (
+    "gemini-3.6-flash-high",
+    "gemini-3.6-flash-medium",
+    "gemini-3.6-flash-low",
+    "gemini-3.1-pro-high",
+    "gemini-3.1-pro-low",
+)
+AGY_INSTALL_URL = "https://antigravity.google/cli/install.sh"
+AGY_INSTALL_URL_WINDOWS = "https://antigravity.google/cli/install.ps1"
 
 STYLE_SHEET = """
 QWidget {
@@ -139,6 +155,120 @@ def _set_property(widget: QWidget, name: str, value: str) -> None:
     widget.setProperty(name, value)
     widget.style().unpolish(widget)
     widget.style().polish(widget)
+
+
+def _write_agy_login_script(marker: Path, model: str) -> Path:
+    if sys.platform == "win32":
+        script = tempfile.NamedTemporaryFile(  # noqa: SIM115
+            mode="w", encoding="utf-8", suffix=".ps1", delete=False
+        )
+        marker_value = str(marker).replace("'", "''")
+        model_value = model.replace("'", "''")
+        script.write(
+            f"""$ErrorActionPreference = 'Stop'
+$agy = Get-Command agy -ErrorAction SilentlyContinue
+if (-not $agy) {{
+    Write-Host 'Installazione di Antigravity CLI...'
+    Invoke-Expression (Invoke-RestMethod '{AGY_INSTALL_URL_WINDOWS}')
+    $agyPath = Join-Path $env:LOCALAPPDATA 'agy\\bin\\agy.exe'
+}} else {{
+    $agyPath = $agy.Source
+}}
+$models = & $agyPath models
+$models | Write-Host
+if ($LASTEXITCODE -eq 0 -and $models -contains '{model_value}') {{
+    New-Item -ItemType File -Path '{marker_value}' -Force | Out-Null
+    Write-Host 'Accesso completato. Puoi chiudere questa finestra.' -ForegroundColor Green
+}} else {{
+    Write-Host 'Accesso non completato. Riprova dalle Impostazioni.' -ForegroundColor Red
+}}
+Read-Host 'Premi Invio per chiudere'
+Remove-Item -LiteralPath $PSCommandPath -Force
+"""
+        )
+    else:
+        script = tempfile.NamedTemporaryFile(  # noqa: SIM115
+            mode="w", encoding="utf-8", suffix=".sh", delete=False
+        )
+        script.write(
+            f"""#!/bin/bash
+set -o pipefail
+AGY="$(command -v agy 2>/dev/null || true)"
+if [ -z "$AGY" ] && [ ! -x "$HOME/.local/bin/agy" ]; then
+    echo 'Installazione di Antigravity CLI...'
+    if ! curl -fsSL {shlex.quote(AGY_INSTALL_URL)} | bash; then
+        echo 'Installazione non riuscita.'
+        read -r -p 'Premi Invio per chiudere...'
+        rm -f -- "$0"
+        exit 1
+    fi
+fi
+AGY="$(command -v agy 2>/dev/null || true)"
+[ -n "$AGY" ] || AGY="$HOME/.local/bin/agy"
+if MODELS="$("$AGY" models)" && \
+    printf '%s\n' "$MODELS" | grep -Fxq {shlex.quote(model)}; then
+    printf '%s\n' "$MODELS"
+    touch {shlex.quote(str(marker))}
+    echo 'Accesso completato. Puoi chiudere questa finestra.'
+else
+    echo 'Accesso non completato. Riprova dalle Impostazioni.'
+fi
+read -r -p 'Premi Invio per chiudere...'
+rm -f -- "$0"
+"""
+        )
+    script.close()
+    path = Path(script.name)
+    if sys.platform != "win32":
+        path.chmod(0o700)
+    return path
+
+
+def open_agy_login_terminal(model: str) -> Path:
+    """Open the official AGY install/login flow in a separate terminal."""
+
+    marker = Path(tempfile.gettempdir()) / f"pytextsummer-agy-{uuid.uuid4().hex}.ok"
+    script = _write_agy_login_script(marker, model)
+    if sys.platform == "darwin":
+        command = shlex.quote(str(script))
+        apple_string = '"' + command.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        subprocess.Popen(  # noqa: S603
+            [
+                "/usr/bin/osascript",
+                "-e",
+                'tell application "Terminal" to activate',
+                "-e",
+                f'tell application "Terminal" to do script {apple_string}',
+            ]
+        )
+    elif sys.platform == "win32":
+        powershell = shutil.which("powershell.exe") or "powershell.exe"
+        subprocess.Popen(  # noqa: S603
+            [
+                powershell,
+                "-NoLogo",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(script),
+            ],
+            creationflags=subprocess.CREATE_NEW_CONSOLE,
+        )
+    else:
+        terminals = (
+            ("x-terminal-emulator", ["-e", "bash", str(script)]),
+            ("gnome-terminal", ["--", "bash", str(script)]),
+            ("konsole", ["-e", "bash", str(script)]),
+            ("xterm", ["-e", "bash", str(script)]),
+        )
+        for executable, arguments in terminals:
+            if shutil.which(executable):
+                subprocess.Popen([executable, *arguments])  # noqa: S603
+                break
+        else:
+            script.unlink(missing_ok=True)
+            raise PyTextSummerError("Nessun terminale grafico disponibile per il login.")
+    return marker
 
 
 def load_api_keys() -> tuple[str, ...]:
@@ -307,15 +437,20 @@ class SettingsDialog(QDialog):
         self,
         parent: QWidget,
         api_keys: tuple[str, ...],
-        model: str,
+        backend: str,
+        api_model: str,
+        agy_model: str,
         app_settings: QSettings,
     ) -> None:
         super().__init__(parent)
         self.api_keys = api_keys
         self.app_settings = app_settings
         self.test_thread: ApiKeyTestThread | None = None
+        self.agy_auth_marker: Path | None = None
+        self.agy_auth_timer = QTimer(self)
+        self.agy_auth_timer.timeout.connect(self._check_agy_login)
         self.setWindowTitle("Impostazioni Gemini")
-        self.setMinimumSize(560, 520)
+        self.setMinimumSize(560, 660)
         self.setModal(True)
 
         layout = QVBoxLayout(self)
@@ -337,6 +472,21 @@ class SettingsDialog(QDialog):
         _set_property(description, "muted", "true")
         layout.addWidget(description)
 
+        self.agy_backend = QCheckBox("Usa Antigravity CLI con accesso Google")
+        self.agy_backend.setChecked(backend == "agy")
+        self.agy_backend.setToolTip(
+            "Usa la quota dell'account Google tramite il CLI ufficiale Antigravity."
+        )
+        self.agy_backend.toggled.connect(self._update_backend_ui)
+        layout.addWidget(self.agy_backend)
+
+        self.agy_login_button = QPushButton(
+            "Accedi con Google" if find_agy() else "Installa e accedi con Google"
+        )
+        self.agy_login_button.setProperty("role", "secondary")
+        self.agy_login_button.clicked.connect(self._start_agy_login)
+        layout.addWidget(self.agy_login_button)
+
         layout.addWidget(QLabel("API key"))
         self.key_list = QListWidget()
         self.key_list.setAccessibleName("API key configurate")
@@ -353,24 +503,31 @@ class SettingsDialog(QDialog):
         self.key_input.returnPressed.connect(self._add_key)
         add_row.addWidget(self.key_input)
 
-        add_button = QPushButton("Aggiungi")
-        add_button.setProperty("role", "secondary")
-        add_button.clicked.connect(self._add_key)
-        add_row.addWidget(add_button)
+        self.add_button = QPushButton("Aggiungi")
+        self.add_button.setProperty("role", "secondary")
+        self.add_button.clicked.connect(self._add_key)
+        add_row.addWidget(self.add_button)
         layout.addLayout(add_row)
 
-        remove_button = QPushButton("Rimuovi la chiave selezionata")
-        remove_button.setProperty("role", "danger")
-        remove_button.clicked.connect(self._remove_key)
-        layout.addWidget(remove_button)
+        self.remove_button = QPushButton("Rimuovi la chiave selezionata")
+        self.remove_button.setProperty("role", "danger")
+        self.remove_button.clicked.connect(self._remove_key)
+        layout.addWidget(self.remove_button)
 
         layout.addWidget(QLabel("Modello"))
-        self.model_input = QComboBox()
-        self.model_input.setEditable(True)
-        self.model_input.addItems(MODEL_OPTIONS)
-        self.model_input.setCurrentText(model)
-        self.model_input.setAccessibleName("Modello Gemini")
-        layout.addWidget(self.model_input)
+        self.api_model_input = QComboBox()
+        self.api_model_input.setEditable(True)
+        self.api_model_input.addItems(API_MODEL_OPTIONS)
+        self.api_model_input.setCurrentText(api_model)
+        self.api_model_input.setAccessibleName("Modello Gemini API")
+        layout.addWidget(self.api_model_input)
+
+        self.agy_model_input = QComboBox()
+        self.agy_model_input.setEditable(True)
+        self.agy_model_input.addItems(AGY_MODEL_OPTIONS)
+        self.agy_model_input.setCurrentText(agy_model)
+        self.agy_model_input.setAccessibleName("Modello Antigravity")
+        layout.addWidget(self.agy_model_input)
 
         self.status = QLabel("Verifica tutte le chiavi prima di salvarle.")
         self.status.setWordWrap(True)
@@ -388,6 +545,7 @@ class SettingsDialog(QDialog):
         self.save_button.clicked.connect(self._verify_and_save)
         button_row.addWidget(self.save_button)
         layout.addLayout(button_row)
+        self._update_backend_ui(self.agy_backend.isChecked())
 
     def _append_key(self, api_key: str) -> None:
         item = QListWidgetItem(self._masked_label(api_key))
@@ -428,9 +586,54 @@ class SettingsDialog(QDialog):
         self.key_list.takeItem(row)
         self._show_status("Chiave rimossa. Verifica prima di salvare.", "warning")
 
+    def _update_backend_ui(self, use_agy: bool) -> None:
+        for widget in (self.key_list, self.key_input, self.add_button, self.remove_button):
+            widget.setEnabled(not use_agy)
+        self.api_model_input.setVisible(not use_agy)
+        self.agy_model_input.setVisible(use_agy)
+        self.agy_login_button.setVisible(use_agy)
+        self.save_button.setText("Salva" if use_agy else "Verifica e salva")
+        if use_agy:
+            self._show_status(
+                "Accedi con Google nel terminale, poi salva le impostazioni.", "warning"
+            )
+        else:
+            self._show_status("Verifica tutte le chiavi prima di salvarle.", "warning")
+
+    def _start_agy_login(self) -> None:
+        model = self.agy_model_input.currentText().strip()
+        if not model:
+            self._show_status("Seleziona un modello Antigravity.", "error")
+            return
+        try:
+            self.agy_auth_marker = open_agy_login_terminal(model)
+        except (OSError, PyTextSummerError) as error:
+            self._show_status(f"Impossibile aprire il terminale: {error}", "error")
+            return
+        self.agy_auth_timer.start(500)
+        self._show_status("Completa l'accesso Google nel terminale aperto.", "warning")
+
+    def _check_agy_login(self) -> None:
+        if not self.agy_auth_marker or not self.agy_auth_marker.exists():
+            return
+        self.agy_auth_marker.unlink(missing_ok=True)
+        self.agy_auth_timer.stop()
+        self.agy_login_button.setText("Accedi di nuovo con Google")
+        self._show_status("Accesso Google completato. Puoi salvare.", "success")
+
     def _verify_and_save(self) -> None:
+        if self.agy_backend.isChecked():
+            model = self.agy_model_input.currentText().strip()
+            if not model:
+                self._show_status("Seleziona un modello Antigravity.", "error")
+                return
+            self.app_settings.setValue("backend", "agy")
+            self.app_settings.setValue("agy_model", model)
+            self.accept()
+            return
+
         api_keys = self._keys()
-        model = self.model_input.currentText().strip()
+        model = self.api_model_input.currentText().strip()
         if not api_keys:
             self._show_status("Aggiungi almeno una API key.", "error")
             return
@@ -467,7 +670,8 @@ class SettingsDialog(QDialog):
         except PyTextSummerError as error:
             self._show_status(str(error), "error")
             return
-        self.app_settings.setValue("model", self.model_input.currentText().strip())
+        self.app_settings.setValue("backend", "api")
+        self.app_settings.setValue("model", self.api_model_input.currentText().strip())
         self.accept()
 
     def _show_status(self, message: str, tone: str) -> None:
@@ -478,6 +682,7 @@ class SettingsDialog(QDialog):
         if self.test_thread and self.test_thread.isRunning():
             self._show_status("Attendi la fine della verifica prima di chiudere.", "warning")
             return
+        self.agy_auth_timer.stop()
         super().reject()
 
 
@@ -488,7 +693,9 @@ class MainWindow(QMainWindow):
         self.input_file: Path | None = None
         self.result_path: Path | None = None
         self.worker: ProcessingThread | None = None
-        self.model = self.app_settings.value("model", DEFAULT_MODEL, str)
+        self.backend = self.app_settings.value("backend", "api", str)
+        self.api_model = self.app_settings.value("model", DEFAULT_MODEL, str)
+        self.agy_model = self.app_settings.value("agy_model", DEFAULT_AGY_MODEL, str)
         default_output = Path.home() / "Documents" / "PyTextSummer"
         self.output_dir = Path(self.app_settings.value("output_dir", str(default_output), str))
         self.startup_error = ""
@@ -626,11 +833,19 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "PDF richiesto", "Seleziona il PDF da riassumere.")
             self.drop_zone.setFocus()
             return
-        if not self.api_keys:
+        if self.backend == "api" and not self.api_keys:
             QMessageBox.information(
                 self,
                 "Configura Gemini",
                 "Aggiungi e verifica almeno una API key nelle Impostazioni.",
+            )
+            self._open_settings()
+            return
+        if self.backend == "agy" and not find_agy():
+            QMessageBox.information(
+                self,
+                "Configura Antigravity",
+                "Installa Antigravity CLI e accedi con Google dalle Impostazioni.",
             )
             self._open_settings()
             return
@@ -657,10 +872,12 @@ class MainWindow(QMainWindow):
         self.open_folder_button.setEnabled(False)
         self.log.clear()
         self._set_busy(True)
-        self._log(f"Modello: {self.model}")
-        self._log("Il testo estratto verrà inviato a Gemini per la generazione del riassunto.")
+        model = self.agy_model if self.backend == "agy" else self.api_model
+        self._log(f"Backend: {'Antigravity CLI' if self.backend == 'agy' else 'Gemini API'}")
+        self._log(f"Modello: {model}")
+        self._log("Il testo estratto verrà inviato a Google per la generazione del riassunto.")
 
-        settings = Settings(api_keys=self.api_keys, model=self.model)
+        settings = Settings(api_keys=self.api_keys, model=model, backend=self.backend)
         self.worker = ProcessingThread(
             self.input_file,
             self.output_dir,
@@ -699,9 +916,9 @@ class MainWindow(QMainWindow):
         self.open_folder_button.setEnabled(True)
         self.status.setText("Riassunto completato e salvato.")
         _set_property(self.status, "tone", "success")
+        usage = "quota Antigravity" if self.backend == "agy" else f"{result.input_tokens:,} token"
         self._log(
-            f"Completato: {result.pages:,} pagine, {result.input_tokens:,} token, "
-            f"{result.elapsed_seconds:.1f} secondi."
+            f"Completato: {result.pages:,} pagine, {usage}, {result.elapsed_seconds:.1f} secondi."
         )
         self._log(f"Risultato: {self.result_path}")
         QMessageBox.information(
@@ -723,11 +940,21 @@ class MainWindow(QMainWindow):
         )
 
     def _open_settings(self) -> None:
-        dialog = SettingsDialog(self, self.api_keys, self.model, self.app_settings)
+        dialog = SettingsDialog(
+            self,
+            self.api_keys,
+            self.backend,
+            self.api_model,
+            self.agy_model,
+            self.app_settings,
+        )
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.api_keys = dialog.api_keys
-            self.model = self.app_settings.value("model", DEFAULT_MODEL, str)
-            self._log(f"Impostazioni salvate. Modello: {self.model}.")
+            self.backend = self.app_settings.value("backend", "api", str)
+            self.api_model = self.app_settings.value("model", DEFAULT_MODEL, str)
+            self.agy_model = self.app_settings.value("agy_model", DEFAULT_AGY_MODEL, str)
+            model = self.agy_model if self.backend == "agy" else self.api_model
+            self._log(f"Impostazioni salvate. Backend: {self.backend}; modello: {model}.")
 
     def _open_result(self) -> None:
         if self.result_path:

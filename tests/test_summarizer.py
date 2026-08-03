@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -124,6 +125,28 @@ class SummarizerTests(unittest.TestCase):
             latex = result.tex_path.read_text(encoding="utf-8")
             self.assertIn(r"\documentclass", latex)
             self.assertIn(r"\chapter{Titolo}", latex)
+
+    def test_process_with_agy_uses_isolated_source_file(self) -> None:
+        def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            work_dir = Path(str(kwargs["cwd"]))
+            self.assertIn("Contenuto di prova", (work_dir / "source.md").read_text())
+            self.assertIn("--sandbox", command)
+            self.assertIn("--new-project", command)
+            return subprocess.CompletedProcess(command, 0, r"\chapter{Titolo} Testo", "")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "lezione.pdf"
+            create_pdf(source)
+            settings = Settings(model="gemini-3.6-flash-high", backend="agy")
+            with (
+                patch("summarizer.find_agy", return_value="/usr/local/bin/agy"),
+                patch("summarizer.subprocess.run", side_effect=fake_run),
+            ):
+                result = Summarizer(settings).process(source, root / "out")
+
+        self.assertEqual(result.input_tokens, 0)
+        self.assertEqual(result.api_calls, 1)
 
     def test_rotates_after_rate_limit(self) -> None:
         clients = [FakeClient(FailingModels()), FakeClient(FakeModels())]

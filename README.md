@@ -14,6 +14,7 @@ del risultato.
   nella fonte.
 - Compilazione PDF opzionale tramite Tectonic o pdfLaTeX.
 - Fino a 10 API key con rotazione automatica per errori di quota o autorizzazione.
+- Accesso Google opzionale tramite il CLI ufficiale Antigravity (`agy`).
 - API key conservate nel portachiavi protetto del sistema dalla GUI.
 - Nessuna telemetria e nessun artefatto intermedio persistente.
 
@@ -24,7 +25,8 @@ disponibile anche quando la compilazione PDF fallisce.
 ## Requisiti
 
 - Python 3.11 o successivo.
-- Una [Gemini API key](https://aistudio.google.com/apikey).
+- Una [Gemini API key](https://aistudio.google.com/apikey) oppure un account Google
+  abilitato ad Antigravity.
 - [`uv`](https://docs.astral.sh/uv/) consigliato per installazione riproducibile.
 - Tesseract con il language pack corretto solo per PDF scansionati.
 - Tectonic o una distribuzione LaTeX solo se vuoi produrre anche il PDF.
@@ -44,7 +46,11 @@ uv run pytextsummer-gui
 Nella GUI:
 
 1. Apri **Impostazioni**.
-2. Aggiungi una o più API key, scegli il modello e premi **Verifica e salva**.
+2. Scegli una modalità:
+   - lascia disattivata la checkbox Antigravity, aggiungi le API key e premi
+     **Verifica e salva**;
+   - attiva Antigravity e premi **Installa e accedi con Google**. Si apre un terminale
+     che installa `agy` se manca e completa il login nel browser.
 3. Seleziona un PDF e la cartella di output.
 4. Premi **Genera il riassunto**.
 
@@ -73,8 +79,8 @@ non legge automaticamente `.env`, evitando parser e fonti di configurazione dupl
 ## Limiti operativi
 
 - PDF: massimo 100 MB e 2.000 pagine.
-- Input Gemini: massimo 900.000 token, con conteggio effettuato dall'API prima della
-  generazione.
+- Input Gemini API: massimo 900.000 token, con conteggio effettuato prima della
+  generazione. Antigravity applica i limiti del modello e del piano selezionati.
 - Output Gemini: massimo 65.536 token.
 
 Se un documento supera il contesto sicuro, dividilo in più PDF. PyTextSummer non usa una
@@ -85,8 +91,8 @@ pipeline iterativa nascosta che potrebbe perdere o duplicare contenuto.
 - Il PDF viene aperto ed estratto localmente.
 - Il testo estratto viene inviato a Gemini: non elaborare documenti che non puoi
   condividere con il servizio configurato.
-- La GUI memorizza le API key nel portachiavi del sistema; la CLI usa solo variabili
-  d'ambiente.
+- La GUI memorizza le API key nel portachiavi del sistema. Con Antigravity,
+  installazione, OAuth e credenziali sono gestiti dal CLI ufficiale `agy`.
 - Le chiavi non vengono incluse nei log.
 - La compilazione disabilita `shell-escape`, limita letture e scritture di TeX e rifiuta
   comandi LaTeX che accedono a file esterni.
@@ -101,7 +107,7 @@ Il percorso supportato è unico:
 ```text
 GUI / CLI
     → validazione ed estrazione PDF con PyMuPDF4LLM
-    → conteggio token e generazione con Google Gen AI SDK
+    → generazione con Google Gen AI SDK oppure Antigravity CLI
     → validazione e scrittura atomica del documento .tex
     → compilazione locale opzionale con Tectonic o pdfLaTeX
 ```
@@ -148,6 +154,9 @@ richiede credenziali di firma.
 
 **API key rifiutata** — verifica la chiave in Google AI Studio, il modello selezionato e
 la quota del progetto. Le chiavi non valide vengono indicate singolarmente.
+
+**Accesso Antigravity non riuscito** — riapri le Impostazioni e premi **Accedi di nuovo
+con Google**. Il terminale mostra l'errore restituito da `agy`.
 
 **PDF senza testo** — installa un motore OCR supportato da PyMuPDF4LLM oppure usa un PDF
 con livello testuale selezionabile.

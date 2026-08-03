@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Aggiunto Antigravity CLI come backend opzionale accanto alla Gemini API.
+- Aggiunti installazione e accesso Google guidati dalla GUI tramite terminale.
+
 ## 2.0.0 - 2026-08-03
 
 ### Modifiche principali

@@ -21,6 +21,7 @@ from google import genai
 from google.genai import errors, types
 
 DEFAULT_MODEL = "gemini-3.6-flash"
+DEFAULT_AGY_MODEL = "gemini-3.6-flash-high"
 MAX_PDF_BYTES = 100 * 1024 * 1024
 MAX_PAGES = 2_000
 MAX_INPUT_TOKENS = 900_000
@@ -131,6 +132,7 @@ class Settings:
 
     api_keys: tuple[str, ...] = ()
     model: str = DEFAULT_MODEL
+    backend: str = "api"
     max_input_tokens: int = MAX_INPUT_TOKENS
     timeout_ms: int = API_TIMEOUT_MS
 
@@ -188,7 +190,7 @@ def clean_latex_body(raw_text: str) -> str:
 
     text = text.strip()
     if not text:
-        raise OutputValidationError("Gemini ha restituito un documento vuoto. Riprova.")
+        raise OutputValidationError("Il modello ha restituito un documento vuoto. Riprova.")
     if r"\documentclass" in text or r"\end{document}" in text or FORBIDDEN_LATEX.search(text):
         raise OutputValidationError(
             "Il risultato contiene comandi LaTeX non consentiti. Nessun file è stato compilato."
@@ -213,6 +215,17 @@ def atomic_write(path: Path, content: str) -> None:
     finally:
         if temporary_path and temporary_path.exists():
             temporary_path.unlink()
+
+
+def find_agy() -> str | None:
+    """Find the Antigravity CLI in PATH or its official install location."""
+
+    candidates = [shutil.which("agy"), str(Path.home() / ".local" / "bin" / "agy")]
+    if sys.platform == "win32" and os.getenv("LOCALAPPDATA"):
+        candidates.append(str(Path(os.environ["LOCALAPPDATA"]) / "agy" / "bin" / "agy.exe"))
+    return next(
+        (candidate for candidate in candidates if candidate and Path(candidate).is_file()), None
+    )
 
 
 def _api_error_message(error: errors.APIError) -> str:
@@ -322,6 +335,10 @@ class Summarizer:
         return markdown, pages
 
     def _generate(self, markdown: str, title: str) -> tuple[str, int, int]:
+        if self.settings.backend == "agy":
+            return self._generate_with_agy(markdown, title)
+        if self.settings.backend != "api":
+            raise ApiRequestError(f"Backend non supportato: {self.settings.backend}")
         if not self.settings.api_keys:
             raise ApiRequestError(
                 "API key mancante. Configurala nelle Impostazioni o in GEMINI_API_KEY."
@@ -388,6 +405,65 @@ class Summarizer:
         if last_error:
             raise ApiRequestError(_api_error_message(last_error)) from last_error
         raise ApiRequestError("Gemini non ha completato la richiesta.")
+
+    def _generate_with_agy(self, markdown: str, title: str) -> tuple[str, int, int]:
+        executable = find_agy()
+        if not executable:
+            raise ApiRequestError(
+                "Antigravity CLI non trovato. Apri le Impostazioni e accedi con Google."
+            )
+
+        agy_instruction = SYSTEM_INSTRUCTION.replace(
+            "Never read, write, include, or execute external files.",
+            "Do not emit LaTeX commands that read, write, include, or execute external files.",
+        )
+        prompt = f"""Read source.md completely and create faithful, structured study notes.
+
+{agy_instruction}
+Include an unnumbered executive summary, the source hierarchy, supported definitions,
+rules, examples, formulas, dates and legal references, then a final concise review chapter.
+Prefer clarity over repetition and state uncertainty instead of filling gaps.
+The source title is {title!r}. Return only the LaTeX body.
+"""
+        self.progress(f"Generazione con Antigravity CLI ({self.settings.model})…", 45)
+        with tempfile.TemporaryDirectory(prefix="pytextsummer-agy-") as temporary_dir:
+            work_dir = Path(temporary_dir)
+            (work_dir / "source.md").write_text(markdown, encoding="utf-8")
+            command = [
+                executable,
+                "--print",
+                prompt,
+                "--output-format",
+                "text",
+                "--print-timeout",
+                "10m",
+                "--model",
+                self.settings.model,
+                "--new-project",
+                "--sandbox",
+                "--disable-slash-commands",
+            ]
+            try:
+                result = subprocess.run(  # noqa: S603
+                    command,
+                    cwd=work_dir,
+                    capture_output=True,
+                    text=True,
+                    timeout=(self.settings.timeout_ms / 1_000) + 30,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired as error:
+                raise ApiRequestError("Antigravity non ha risposto entro 10 minuti.") from error
+
+        if result.returncode:
+            detail = next(
+                (line.strip() for line in reversed(result.stderr.splitlines()) if line.strip()),
+                "Accesso non riuscito. Ripeti il login dalle Impostazioni.",
+            )
+            raise ApiRequestError(f"Antigravity CLI: {detail}")
+        if not result.stdout.strip():
+            raise OutputValidationError("Antigravity CLI non ha restituito testo. Riprova.")
+        return result.stdout, 0, 1
 
 
 def verify_api_key(api_key: str, model: str = DEFAULT_MODEL) -> None:
