@@ -31,6 +31,10 @@ jobs:
           enable-cache: true
           python-version: ${{ matrix.python }}
 
+      - name: Install Qt runtime dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes libegl1
+
       - name: Install dependencies
         run: uv sync --frozen --extra dev
 
