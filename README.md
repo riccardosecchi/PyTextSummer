@@ -1,371 +1,163 @@
-# 📚 PyTextSummer
+# PyTextSummer
 
-> **Riassumi documenti PDF con la potenza dell'AI di Google Gemini**
+PyTextSummer trasforma un PDF in un riassunto strutturato e compilabile in LaTeX usando
+Gemini. È disponibile come applicazione desktop PyQt e come comando da terminale.
 
-PyTextSummer è un'applicazione desktop professionale che trasforma documenti PDF complessi in riassunti strutturati e pronti per LaTeX. Perfetto per studenti, ricercatori e professionisti che devono elaborare grandi quantità di testo.
+Il progetto privilegia un flusso semplice e verificabile: estrazione locale con
+PyMuPDF4LLM, una singola generazione con Gemini, validazione locale e scrittura atomica
+del risultato.
 
-![Python](https://img.shields.io/badge/python-3.10+-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)
+## Funzionalità
 
----
+- PDF digitali e scansionati, con OCR automatico quando Tesseract è disponibile.
+- Output `.tex` completo, con struttura, definizioni, riferimenti ed esempi presenti
+  nella fonte.
+- Compilazione PDF opzionale tramite Tectonic o pdfLaTeX.
+- Fino a 10 API key con rotazione automatica per errori di quota o autorizzazione.
+- API key conservate nel portachiavi protetto del sistema dalla GUI.
+- Nessuna telemetria e nessun artefatto intermedio persistente.
 
-## ✨ Caratteristiche
+PyTextSummer non garantisce che un modello generativo conservi ogni dettaglio o produca
+sempre LaTeX corretto. Il file originale non viene mai modificato e il `.tex` rimane
+disponibile anche quando la compilazione PDF fallisce.
 
-- 🤖 **AI-Powered**: Utilizza Google Gemini 2.5 Flash per riassunti di qualità superiore
-- 🎯 **STUFF Mode**: Elabora l'intero documento in una singola chiamata (context 1M token)
-- 📖 **Zero Perdite**: Prompt "blindato" che garantisce completezza totale del riassunto
-- 🔑 **Multi-API Key**: Supporta fino a 10 API Key con rotazione automatica anti-rate-limit
-- 🎨 **Interfaccia Moderna**: GUI scura e intuitiva con PyQt6
-- 📝 **Output LaTeX**: Genera file pronti per Overleaf con box colorati per definizioni, normative, esempi
-- 🔍 **Estrazione Ottimale**: PyMuPDF4LLM per conversione PDF → Markdown
-- 📊 **Statistiche Dettagliate**: Monitora pagine, token stimati e chiamate API
+## Requisiti
 
+- Python 3.11 o successivo.
+- Una [Gemini API key](https://aistudio.google.com/apikey).
+- [`uv`](https://docs.astral.sh/uv/) consigliato per installazione riproducibile.
+- Tesseract con il language pack corretto solo per PDF scansionati.
+- Tectonic o una distribuzione LaTeX solo se vuoi produrre anche il PDF.
 
----
+Il modello predefinito è il modello stabile `gemini-3.6-flash`. Puoi selezionarne un
+altro dalle Impostazioni o tramite `GEMINI_MODEL`.
 
-
----
-
-## 📦 Installazione
-
-### 🚀 Installazione Rapida (macOS - Consigliata)
-
-**Scarica l'app già pronta senza bisogno di Python!**
-
-1. **Scarica il file `.dmg`** dall'ultima [Release](https://github.com/riccardosecchi/PyTextSummer/releases/latest)
-2. **Apri** `PyTextSummer.dmg`
-3. **Trascina** l'icona di PyTextSummer nella cartella **Applicazioni**
-4. **Avvia** l'app dal Launchpad o dalla cartella Applicazioni
-5. **Configura l'API Key direttamente nell'app**:
-   - Nella sezione **⚙️ Impostazioni API**, incolla la tua API Key
-   - Scegli il modello (es. `gemini-2.0-flash`, `gemini-1.5-pro`)
-   - Clicca **🔌 Connetti API** per verificare e salvare
-   - Ottieni la chiave da [Google AI Studio](https://aistudio.google.com/apikey)
-
-> **Nota per macOS**: Al primo avvio potrebbe apparire un avviso di sicurezza. Vai su **Sistema > Privacy e Sicurezza** e autorizza l'app.
-
----
-
-### 🛠️ Installazione da Sorgente (per sviluppatori)
-
-#### Prerequisiti
-
-- Python 3.10 o superiore
-- pip (package installer per Python)
-- Google Gemini API Key ([ottieni qui](https://aistudio.google.com/apikey))
-
-#### Build della tua versione .dmg
-
-Se vuoi compilare il file .dmg da solo:
+## Installazione e avvio
 
 ```bash
-# 1. Clona la repository
 git clone https://github.com/riccardosecchi/PyTextSummer.git
 cd PyTextSummer
-
-# 2. Crea e attiva ambiente virtuale
-python3 -m venv venv
-source venv/bin/activate
-
-# 3. Installa le dipendenze
-pip install --upgrade pip
-pip install -r requirements.txt
-
-# 4. Esegui lo script di build
-python build.py
-
-# Il file PyTextSummer.dmg sarà creato nella directory del progetto
+uv sync
+uv run pytextsummer-gui
 ```
 
-### 🍎 macOS
+Nella GUI:
+
+1. Apri **Impostazioni**.
+2. Aggiungi una o più API key, scegli il modello e premi **Verifica e salva**.
+3. Seleziona un PDF e la cartella di output.
+4. Premi **Genera il riassunto**.
+
+Le chiavi vengono salvate tramite il portachiavi nativo: Keychain su macOS, Credential
+Locker su Windows e Secret Service sui desktop Linux compatibili.
+
+## Uso da terminale
+
+La CLI legge le credenziali dall'ambiente e non salva segreti su disco:
 
 ```bash
-# 1. Clona la repository
-git clone https://github.com/riccardosecchi/PyTextSummer.git
-cd PyTextSummer
-
-# 2. Crea e attiva ambiente virtuale
-python3 -m venv venv
-source venv/bin/activate
-
-# 3. Installa le dipendenze
-pip install --upgrade pip
-pip install -r requirements.txt
-
-# 4. Configura l'API Key
-cp .env.example .env
-# Modifica .env e inserisci la tua GEMINI_API_KEY
+export GEMINI_API_KEY="la-tua-api-key"
+uv run pytextsummer documento.pdf --output ./output
 ```
 
-### 🪟 Windows
-
-```powershell
-# 1. Clona la repository
-git clone https://github.com/riccardosecchi/PyTextSummer.git
-cd PyTextSummer
-
-# 2. Crea e attiva ambiente virtuale
-python -m venv venv
-venv\Scripts\activate
-
-# 3. Installa le dipendenze
-pip install --upgrade pip
-pip install -r requirements.txt
-
-# 4. Configura l'API Key
-copy .env.example .env
-# Modifica .env e inserisci la tua GEMINI_API_KEY
-```
-
-### 🐧 Linux
+Per ruotare più chiavi o compilare anche il PDF:
 
 ```bash
-# 1. Clona la repository
-git clone https://github.com/riccardosecchi/PyTextSummer.git
-cd PyTextSummer
-
-# 2. Crea e attiva ambiente virtuale
-python3 -m venv venv
-source venv/bin/activate
-
-# 3. Installa le dipendenze
-pip install --upgrade pip
-pip install -r requirements.txt
-
-# 4. Configura l'API Key
-cp .env.example .env
-# Modifica .env e inserisci la tua GEMINI_API_KEY
+export GEMINI_API_KEYS="prima-chiave,seconda-chiave"
+uv run pytextsummer documento.pdf --output ./output --pdf-output
 ```
 
----
+Puoi caricare il file di esempio nella shell con `set -a; source .env; set +a`. L'app
+non legge automaticamente `.env`, evitando parser e fonti di configurazione duplicate.
 
-## 🚀 Come Avviare l'App
+## Limiti operativi
 
-### App Standalone (.dmg) - Consigliata
+- PDF: massimo 100 MB e 2.000 pagine.
+- Input Gemini: massimo 900.000 token, con conteggio effettuato dall'API prima della
+  generazione.
+- Output Gemini: massimo 65.536 token.
 
-Se hai installato l'app dal file `.dmg`:
+Se un documento supera il contesto sicuro, dividilo in più PDF. PyTextSummer non usa una
+pipeline iterativa nascosta che potrebbe perdere o duplicare contenuto.
 
-1. **Apri PyTextSummer** dal Launchpad o dalla cartella Applicazioni
-2. **Prima volta**: potrebbe richiedere autorizzazione in **Sistema > Privacy e Sicurezza**
-3. **Inizia ad usare l'app** - l'interfaccia è intuitiva: trascina un PDF e clicca Genera!
+## Privacy e sicurezza
 
-> **Ricorda**: La tua API Key deve essere configurata in `~/.env` (vedi sezione Installazione)
+- Il PDF viene aperto ed estratto localmente.
+- Il testo estratto viene inviato a Gemini: non elaborare documenti che non puoi
+  condividere con il servizio configurato.
+- La GUI memorizza le API key nel portachiavi del sistema; la CLI usa solo variabili
+  d'ambiente.
+- Le chiavi non vengono incluse nei log.
+- La compilazione disabilita `shell-escape`, limita letture e scritture di TeX e rifiuta
+  comandi LaTeX che accedono a file esterni.
+- Non sono presenti telemetria, analytics o upload aggiuntivi.
 
----
+Consulta [SECURITY.md](SECURITY.md) per segnalare vulnerabilità.
 
-### Da Sorgente (Ambiente Virtuale)
+## Architettura
 
-#### macOS / Linux
+Il percorso supportato è unico:
+
+```text
+GUI / CLI
+    → validazione ed estrazione PDF con PyMuPDF4LLM
+    → conteggio token e generazione con Google Gen AI SDK
+    → validazione e scrittura atomica del documento .tex
+    → compilazione locale opzionale con Tectonic o pdfLaTeX
+```
+
+I componenti principali sono:
+
+- `summarizer.py`: dominio, integrazione Gemini, validazione, compilazione e CLI.
+- `gemini_latex_gui.py`: interfaccia PyQt e accesso al portachiavi.
+- `build.py`: bundle macOS, firma e notarizzazione opzionali.
+
+## Sviluppo
 
 ```bash
-# Assicurati di essere nella directory del progetto
-cd /path/to/PyTextSummer
-
-# Attiva l'ambiente virtuale
-source venv/bin/activate
-
-# Avvia l'applicazione con interfaccia grafica
-python gemini_latex_gui.py
-
-# Oppure usa lo Smart Summarizer (CLI)
-python smart_summarizer.py input.pdf
+uv sync --extra dev
+uv run ruff format --check .
+uv run ruff check .
+QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -v
 ```
 
-#### Windows
+Il lockfile `uv.lock` è versionato. La CI esegue gli stessi controlli su Linux e macOS.
+Le linee guida complete sono in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-```powershell
-# Assicurati di essere nella directory del progetto
-cd C:\path\to\PyTextSummer
+## Build macOS
 
-# Attiva l'ambiente virtuale
-venv\Scripts\activate
-
-# Avvia l'applicazione con interfaccia grafica
-python gemini_latex_gui.py
-
-# Oppure usa lo Smart Summarizer (CLI)
-python smart_summarizer.py input.pdf
-```
-
-### Senza Ambiente Virtuale (se installato globalmente)
+Build locale non firmata:
 
 ```bash
-# Avvia l'applicazione GUI
-python gemini_latex_gui.py
+uv sync --extra dev
+uv run python build.py
 ```
 
----
-
-## 📖 Guida all'Uso
-
-### Interfaccia Grafica (Raccomandata)
-
-1. **Avvia l'app**: `python gemini_latex_gui.py`
-2. **Carica PDF**: Trascina un file PDF nella drop zone o clicca per selezionare
-3. **Scegli destinazione**: Seleziona dove salvare il riassunto
-4. **Genera**: Clicca su "🚀 Genera Riassunto"
-5. **Monitora**: Osserva il progresso in tempo reale
-6. **Esporta**: Copia il testo generato su Overleaf
-
-### Smart Summarizer (CLI)
+Build per distribuzione, usando credenziali già presenti nel portachiavi Apple:
 
 ```bash
-# Attiva venv
-source venv/bin/activate  # macOS/Linux
-# oppure
-venv\Scripts\activate     # Windows
-
-# Elabora un PDF
-python smart_summarizer.py documento.pdf
-
-# Output sarà salvato in ./output/
+uv run python build.py \
+  --codesign-identity "Developer ID Application: Nome (TEAMID)" \
+  --notary-profile "pytextsummer-notary"
 ```
 
-### LangChain Summarizer (CLI)
+Il risultato viene scritto in `dist/PyTextSummer.dmg`. Il repository non contiene né
+richiede credenziali di firma.
 
-```bash
-python langchain_summarizer.py documento.pdf --output ./riassunti/
-```
+## Risoluzione dei problemi
 
----
+**API key rifiutata** — verifica la chiave in Google AI Studio, il modello selezionato e
+la quota del progetto. Le chiavi non valide vengono indicate singolarmente.
 
-## ⚙️ Configurazione
+**PDF senza testo** — installa un motore OCR supportato da PyMuPDF4LLM oppure usa un PDF
+con livello testuale selezionabile.
 
-### File `.env`
+**Compilatore assente** — installa Tectonic oppure una distribuzione TeX. Puoi comunque
+usare il file `.tex` su Overleaf.
 
-```env
-# Required: Your Google AI Studio API Key
-GEMINI_API_KEY=your_api_key_here
+**Portachiavi non disponibile su Linux** — avvia un servizio Secret Service compatibile,
+ad esempio GNOME Keyring o KWallet, quindi riapri l'app.
 
-# Optional: Model selection (default: gemini-2.0-flash)
-GEMINI_MODEL=gemini-2.0-flash
+## Licenza
 
-# Optional: Output directory (default: ./output)
-OUTPUT_DIR=./output
-```
-
-### Modelli Supportati
-
-- `gemini-2.0-flash` (default) - Veloce e affidabile
-- `gemini-1.5-pro` - Massima qualità
-- `gemini-1.5-flash` - Alternativa veloce
-
----
-
-## 🏗️ Architettura
-
-PyTextSummer offre **tre approcci** diversi:
-
-### 1. **Smart Summarizer** (Raccomandato)
-- ✅ Analisi locale (zero API call iniziali)
-- ✅ Pattern matching per struttura documento
-- ✅ Chiamate API strategiche solo per sezioni
-- ✅ Minore costo, massima efficienza
-
-### 2. **LangChain REFINE**
-- ✅ Pipeline iterativa completa
-- ✅ Preserva contesto tra chunk
-- ✅ Qualità massima per documenti complessi
-
-### 3. **Advanced Processor**
-- ✅ Estrazione termini e metadati
-- ✅ Analisi strutturale approfondita
-- ✅ Per ricerca accademica
-
----
-
-## 📂 Struttura del Progetto
-
-```
-PyTextSummer/
-├── gemini_latex_gui.py          # Interfaccia grafica PyQt6
-├── smart_summarizer.py          # Approccio ibrido ottimizzato
-├── langchain_summarizer.py      # Pipeline LangChain REFINE
-├── advanced_processor.py        # Processore avanzato
-├── requirements.txt             # Dipendenze Python
-├── .env.example                 # Template configurazione
-├── .env                         # Configurazione (da creare)
-└── README.md                    # Questa guida
-```
-
----
-
-## 🛠️ Dipendenze Principali
-
-- **google-generativeai** - SDK ufficiale Gemini
-- **PyQt6** - Framework GUI moderno
-- **PyMuPDF (fitz)** - Estrazione testo PDF
-- **python-docx** - Supporto documenti Word
-- **pydantic** - Validazione configurazione
-- **tenacity** - Retry automatico chiamate API
-- **rich** - CLI UX migliorato
-
----
-
-## 🐛 Risoluzione Problemi
-
-### Errore: "API Key mancante"
-
-```bash
-# Verifica che il file .env esista
-ls -la .env
-
-# Verifica il contenuto
-cat .env
-
-# Deve contenere:
-GEMINI_API_KEY=la_tua_chiave_qui
-```
-
-### Errore: "ModuleNotFoundError"
-
-```bash
-# Assicurati che l'ambiente virtuale sia attivo
-source venv/bin/activate  # macOS/Linux
-venv\Scripts\activate     # Windows
-
-# Reinstalla le dipendenze
-pip install -r requirements.txt
-```
-
-### GUI non si avvia su macOS
-
-```bash
-# Installa PyQt6 con supporto completo
-pip install --upgrade PyQt6
-```
-
-### Errore di permessi su Windows
-
-```powershell
-# Esegui PowerShell come Amministratore, poi:
-Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-```
-
----
-
-## 📄 Licenza
-
-Distribuito sotto licenza MIT. Vedi `LICENSE` per maggiori informazioni.
-
----
-
-## 📧 Contatti
-
-Per domande o supporto, apri una [issue](https://github.com/riccardosecchi/PyTextSummer/issues) su GitHub.
-
----
-
-## 🙏 Ringraziamenti
-
-- [Google Gemini](https://ai.google.dev/) per l'API AI
-- [LangChain](https://www.langchain.com/) per il framework
-- [PyMuPDF](https://pymupdf.readthedocs.io/) per l'estrazione PDF
-- [PyQt6](https://www.riverbankcomputing.com/software/pyqt/) per la GUI
-
----
-
-<div align="center">
-  <strong>Fatto con ❤️ da Riccardo e Claude per semplificare la lettura di documenti complessi</strong>
-</div>
+[MIT](LICENSE)
