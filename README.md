@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/pytextsummer-logo.svg" alt="PyTextSummer" width="760">
+</p>
+
 # PyTextSummer
 
 PyTextSummer trasforma un PDF in un riassunto strutturato e compilabile in LaTeX usando
