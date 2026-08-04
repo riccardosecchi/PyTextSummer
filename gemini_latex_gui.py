@@ -87,14 +87,14 @@ def build_style_sheet(dark: bool) -> str:
         {
             "muted": "#b7c0ca",
             "disabled_text": "#8c959f",
-            "disabled_border": "#444c56",
+            "control_border": "#6e7681",
             "success": "#56d364",
             "error": "#ff7b72",
             "warning": "#e3b341",
             "accent": "#1f6feb",
             "accent_hover": "#1158c7",
             "focus": "#79c0ff",
-            "danger_border": "#8e3535",
+            "danger_border": "#b65757",
             "danger_hover": "#3c1e22",
             "drop_active": "#172235",
             "drop_selected": "#14251b",
@@ -105,7 +105,7 @@ def build_style_sheet(dark: bool) -> str:
         else {
             "muted": "#57606a",
             "disabled_text": "#656d76",
-            "disabled_border": "#8c959f",
+            "control_border": "#8c959f",
             "success": "#1a7f37",
             "error": "#cf222e",
             "warning": "#7d4e00",
@@ -137,12 +137,15 @@ QLabel[notice="true"] {{
 QLineEdit, QComboBox, QListWidget, QTextEdit {{
     background: palette(base);
     color: palette(text);
-    border: 1px solid palette(mid);
+    border: 1px solid {colors["control_border"]};
     border-radius: 7px;
     padding: 9px 11px;
     selection-background-color: palette(highlight);
     selection-color: palette(highlighted-text);
 }}
+QLineEdit {{ placeholder-text-color: {colors["muted"]}; }}
+QLineEdit:disabled, QComboBox:disabled, QListWidget:disabled, QTextEdit:disabled,
+QCheckBox:disabled, QLabel:disabled {{ color: {colors["disabled_text"]}; }}
 QLineEdit:focus, QComboBox:focus, QListWidget:focus, QTextEdit:focus {{
     border: 2px solid {colors["focus"]};
 }}
@@ -162,18 +165,18 @@ QPushButton:hover {{
 QPushButton:focus {{ border: 2px solid {colors["focus"]}; }}
 QPushButton:disabled {{
     background: palette(button);
-    border-color: {colors["disabled_border"]};
+    border-color: {colors["control_border"]};
     color: {colors["disabled_text"]};
 }}
 QPushButton[role="secondary"] {{
     background: palette(button);
-    border-color: palette(mid);
+    border-color: {colors["control_border"]};
     color: palette(button-text);
 }}
 QPushButton[role="secondary"]:hover {{ border-color: {colors["focus"]}; }}
 QPushButton[role="secondary"]:disabled {{
     background: palette(button);
-    border-color: {colors["disabled_border"]};
+    border-color: {colors["control_border"]};
     color: {colors["disabled_text"]};
 }}
 QPushButton[role="danger"] {{
@@ -186,13 +189,13 @@ QPushButton[role="danger"]:hover {{
 }}
 QPushButton[role="danger"]:disabled {{
     background: palette(button);
-    border-color: {colors["disabled_border"]};
+    border-color: {colors["control_border"]};
     color: {colors["disabled_text"]};
 }}
 QPushButton#dropZone {{
     background: palette(base);
     color: palette(text);
-    border: 2px dashed palette(mid);
+    border: 2px dashed {colors["control_border"]};
     border-radius: 10px;
     min-height: 140px;
 }}
@@ -209,7 +212,7 @@ QPushButton#dropZone[state="selected"] {{
 }}
 QProgressBar {{
     background: palette(button);
-    border: 1px solid palette(mid);
+    border: 1px solid {colors["control_border"]};
     border-radius: 6px;
     min-height: 20px;
     max-height: 20px;
@@ -220,9 +223,15 @@ QCheckBox {{ spacing: 9px; }}
 """
 
 
-def apply_style_sheet(app: QApplication) -> None:
-    background = app.palette().color(QPalette.ColorRole.Window)
-    app.setStyleSheet(build_style_sheet(background.lightness() < 128))
+def apply_style_sheet(app: QApplication, scheme: Qt.ColorScheme | None = None) -> None:
+    if scheme is None:
+        scheme = app.styleHints().colorScheme()
+    dark = (
+        app.palette().color(QPalette.ColorRole.Window).lightness() < 128
+        if scheme == Qt.ColorScheme.Unknown
+        else scheme == Qt.ColorScheme.Dark
+    )
+    app.setStyleSheet(build_style_sheet(dark))
 
 
 def _set_heading_font(widget: QWidget, point_delta: float) -> None:
@@ -816,7 +825,7 @@ class SettingsDialog(QDialog):
         pipe = self.verification_pipe
         self.verification_process = None
         self.verification_pipe = None
-        if process:
+        if process and process.pid is not None:
             process.join(timeout=1)
         if pipe:
             pipe.close()
@@ -1172,7 +1181,7 @@ class MainWindow(QMainWindow):
         pipe = self.worker_pipe
         self.worker_process = None
         self.worker_pipe = None
-        if process:
+        if process and process.pid is not None:
             process.join(timeout=1)
         if pipe:
             pipe.close()
@@ -1316,7 +1325,7 @@ def main() -> int:
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
     apply_style_sheet(app)
-    app.styleHints().colorSchemeChanged.connect(lambda _scheme: apply_style_sheet(app))
+    app.styleHints().colorSchemeChanged.connect(lambda scheme: apply_style_sheet(app, scheme))
     window = MainWindow()
     window.show()
     return app.exec()

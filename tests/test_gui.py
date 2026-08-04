@@ -99,9 +99,53 @@ class GuiTests(unittest.TestCase):
             labels["Cartella di output"].font().pointSizeF(),
         )
         self.assertNotIn("font-size", build_style_sheet(True))
+        self.assertNotIn("border-color: palette(mid)", build_style_sheet(True))
+        self.assertNotIn("solid palette(mid)", build_style_sheet(True))
         self.assertNotIn("\n    color: palette(mid);", build_style_sheet(True))
+        self.assertIn("placeholder-text-color: #57606a", build_style_sheet(False))
         self.assertNotEqual(build_style_sheet(True), build_style_sheet(False))
         window.close()
+
+    def test_theme_application_uses_the_requested_scheme(self) -> None:
+        try:
+            apply_style_sheet(self.app, Qt.ColorScheme.Dark)
+            self.assertIn("#14253d", self.app.styleSheet())
+
+            apply_style_sheet(self.app, Qt.ColorScheme.Light)
+            self.assertIn("#ddf4ff", self.app.styleSheet())
+        finally:
+            apply_style_sheet(self.app)
+
+    def test_worker_start_failures_restore_the_ui(self) -> None:
+        with patch("gemini_latex_gui.load_api_keys", return_value=("key",)):
+            window = MainWindow()
+        with tempfile.TemporaryDirectory() as directory:
+            window.input_file = Path(directory) / "documento.pdf"
+            window.output_input.setText(directory)
+            with (
+                patch("multiprocessing.process.BaseProcess.start", side_effect=OSError("stop")),
+                patch("gemini_latex_gui.QMessageBox.critical"),
+            ):
+                window._start_processing()
+        self.assertIsNone(window.worker_process)
+        self.assertIn("avviare", window.status.text())
+        window.close()
+
+        with tempfile.TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+            dialog = SettingsDialog(
+                None,
+                ("key",),
+                "api",
+                "gemini-3.6-flash",
+                "gemini-3.6-flash-high",
+                settings,
+            )
+            with patch("multiprocessing.process.BaseProcess.start", side_effect=OSError("stop")):
+                dialog._verify_and_save()
+        self.assertIsNone(dialog.verification_process)
+        self.assertIn("avviare", dialog.status.text())
+        dialog.close()
 
     def test_processing_can_be_terminated(self) -> None:
         with patch("gemini_latex_gui.load_api_keys", return_value=("key",)):
