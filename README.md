@@ -1,10 +1,15 @@
-<p align="center">
-  <img src="assets/pytextsummer-logo.svg" alt="PyTextSummer" width="760">
-</p>
+<div align="center">
+  <img src="public/summarizepy-wordmark.png" alt="SummarizePy — da PDF a riassunti LaTeX" width="860">
+  <p><strong>Trasforma PDF complessi in riassunti LaTeX strutturati con Gemini.</strong></p>
+  <p>
+    <a href="https://github.com/riccardosecchi/SummarizePy/actions/workflows/ci.yml"><img src="https://github.com/riccardosecchi/SummarizePy/actions/workflows/ci.yml/badge.svg" alt="Stato CI"></a>
+    <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11 o successivo">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/licenza-MIT-0AAE8F" alt="Licenza MIT"></a>
+  </p>
+  <p><strong>Italiano</strong> · <a href="README.en.md">English</a></p>
+</div>
 
-# PyTextSummer
-
-PyTextSummer trasforma un PDF in un riassunto strutturato e compilabile in LaTeX usando
+SummarizePy trasforma un PDF in un riassunto strutturato e compilabile in LaTeX usando
 Gemini. È disponibile come applicazione desktop PyQt e come comando da terminale.
 
 Il progetto privilegia un flusso semplice e verificabile: estrazione locale con
@@ -22,9 +27,9 @@ del risultato.
 - API key conservate nel portachiavi protetto del sistema dalla GUI.
 - Nessuna telemetria e nessun artefatto intermedio persistente.
 
-PyTextSummer non garantisce che un modello generativo conservi ogni dettaglio o produca
-sempre LaTeX corretto. Il file originale non viene mai modificato e il `.tex` rimane
-disponibile anche quando la compilazione PDF fallisce.
+> [!IMPORTANT]
+> Un modello generativo può omettere dettagli o produrre LaTeX non valido. SummarizePy
+> non modifica mai il PDF originale e conserva il `.tex` anche se la compilazione fallisce.
 
 ## Requisiti
 
@@ -41,10 +46,10 @@ altro dalle Impostazioni o tramite `GEMINI_MODEL`.
 ## Installazione e avvio
 
 ```bash
-git clone https://github.com/riccardosecchi/PyTextSummer.git
-cd PyTextSummer
+git clone https://github.com/riccardosecchi/SummarizePy.git
+cd SummarizePy
 uv sync
-uv run pytextsummer-gui
+uv run summarizepy-gui
 ```
 
 Nella GUI:
@@ -67,14 +72,14 @@ La CLI legge le credenziali dall'ambiente e non salva segreti su disco:
 
 ```bash
 export GEMINI_API_KEY="la-tua-api-key"
-uv run pytextsummer documento.pdf --output ./output
+uv run summarizepy documento.pdf --output ./output
 ```
 
 Per ruotare più chiavi o compilare anche il PDF:
 
 ```bash
 export GEMINI_API_KEYS="prima-chiave,seconda-chiave"
-uv run pytextsummer documento.pdf --output ./output --pdf-output
+uv run summarizepy documento.pdf --output ./output --pdf-output
 ```
 
 Puoi caricare il file di esempio nella shell con `set -a; source .env; set +a`. L'app
@@ -87,7 +92,7 @@ non legge automaticamente `.env`, evitando parser e fonti di configurazione dupl
   generazione. Antigravity applica i limiti del modello e del piano selezionati.
 - Output Gemini: massimo 65.536 token.
 
-Se un documento supera il contesto sicuro, dividilo in più PDF. PyTextSummer non usa una
+Se un documento supera il contesto sicuro, dividilo in più PDF. SummarizePy non usa una
 pipeline iterativa nascosta che potrebbe perdere o duplicare contenuto.
 
 ## Privacy e sicurezza
@@ -148,10 +153,10 @@ Build per distribuzione, usando credenziali già presenti nel portachiavi Apple:
 ```bash
 uv run python build.py \
   --codesign-identity "Developer ID Application: Nome (TEAMID)" \
-  --notary-profile "pytextsummer-notary"
+  --notary-profile "summarizepy-notary"
 ```
 
-Il risultato viene scritto in `dist/PyTextSummer.dmg`. Il repository non contiene né
+Il risultato viene scritto in `dist/SummarizePy.dmg`. Il repository non contiene né
 richiede credenziali di firma.
 
 ## Risoluzione dei problemi

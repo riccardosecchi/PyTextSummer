@@ -1,4 +1,4 @@
-"""PyQt desktop interface for PyTextSummer."""
+"""PyQt desktop interface for SummarizePy."""
 
 from __future__ import annotations
 
@@ -53,8 +53,8 @@ from PyQt6.QtWidgets import (
 from summarizer import (
     DEFAULT_AGY_MODEL,
     DEFAULT_MODEL,
-    PyTextSummerError,
     Settings,
+    SummarizePyError,
     Summarizer,
     SummaryResult,
     compile_latex,
@@ -63,9 +63,9 @@ from summarizer import (
 )
 
 LOGGER = logging.getLogger(__name__)
-ORGANIZATION = "PyTextSummer"
-APPLICATION = "PyTextSummer"
-KEYRING_SERVICE = "PyTextSummer"
+ORGANIZATION = "SummarizePy"
+APPLICATION = "SummarizePy"
+KEYRING_SERVICE = "SummarizePy"
 KEYRING_ACCOUNT = "gemini-api-keys"
 MAX_API_KEYS = 10
 API_MODEL_OPTIONS = ("gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite")
@@ -243,7 +243,7 @@ def _set_heading_font(widget: QWidget, point_delta: float) -> None:
 
 def _asset_path(name: str) -> Path:
     root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
-    return root / "assets" / name
+    return root / name
 
 
 def _set_property(widget: QWidget, name: str, value: str) -> None:
@@ -322,7 +322,7 @@ rm -f -- "$0"
 def open_agy_login_terminal(model: str) -> Path:
     """Open the official AGY install/login flow in a separate terminal."""
 
-    marker = Path(tempfile.gettempdir()) / f"pytextsummer-agy-{uuid.uuid4().hex}.ok"
+    marker = Path(tempfile.gettempdir()) / f"summarizepy-agy-{uuid.uuid4().hex}.ok"
     script = _write_agy_login_script(marker, model)
     if sys.platform == "darwin":
         command = shlex.quote(str(script))
@@ -362,7 +362,7 @@ def open_agy_login_terminal(model: str) -> Path:
                 break
         else:
             script.unlink(missing_ok=True)
-            raise PyTextSummerError("Nessun terminale grafico disponibile per il login.")
+            raise SummarizePyError("Nessun terminale grafico disponibile per il login.")
     return marker
 
 
@@ -370,7 +370,7 @@ def load_api_keys() -> tuple[str, ...]:
     try:
         payload = keyring.get_password(KEYRING_SERVICE, KEYRING_ACCOUNT)
     except KeyringError as error:
-        raise PyTextSummerError(
+        raise SummarizePyError(
             f"Impossibile leggere le API key dal portachiavi: {error}"
         ) from error
     if not payload:
@@ -378,9 +378,9 @@ def load_api_keys() -> tuple[str, ...]:
     try:
         keys = json.loads(payload)
     except json.JSONDecodeError as error:
-        raise PyTextSummerError("Le API key salvate non sono leggibili. Reimpostale.") from error
+        raise SummarizePyError("Le API key salvate non sono leggibili. Reimpostale.") from error
     if not isinstance(keys, list) or not all(isinstance(key, str) for key in keys):
-        raise PyTextSummerError("Le API key salvate non sono valide. Reimpostale.")
+        raise SummarizePyError("Le API key salvate non sono valide. Reimpostale.")
     return tuple(key for key in keys if key.strip())
 
 
@@ -388,7 +388,7 @@ def save_api_keys(api_keys: tuple[str, ...]) -> None:
     try:
         keyring.set_password(KEYRING_SERVICE, KEYRING_ACCOUNT, json.dumps(api_keys))
     except KeyringError as error:
-        raise PyTextSummerError(
+        raise SummarizePyError(
             f"Impossibile salvare le API key nel portachiavi: {error}"
         ) from error
 
@@ -411,7 +411,7 @@ def _process_document(
             connection.send(("progress", "Compilazione del PDF…", 95))
             pdf_path = compile_latex(result.tex_path)
         connection.send(("succeeded", result, pdf_path))
-    except PyTextSummerError as error:
+    except SummarizePyError as error:
         connection.send(("failed", str(error)))
     except Exception:
         LOGGER.exception("Unexpected processing failure")
@@ -429,7 +429,7 @@ def _verify_api_keys(connection: Connection, api_keys: tuple[str, ...], model: s
             try:
                 verify_api_key(api_key, model)
                 connection.send(("checked", index, True, "Valida"))
-            except PyTextSummerError as error:
+            except SummarizePyError as error:
                 all_valid = False
                 connection.send(("checked", index, False, str(error)))
         connection.send(("completed", all_valid))
@@ -715,7 +715,7 @@ class SettingsDialog(QDialog):
             return
         try:
             self.agy_auth_marker = open_agy_login_terminal(model)
-        except (OSError, PyTextSummerError) as error:
+        except (OSError, SummarizePyError) as error:
             self._show_status(f"Impossibile aprire il terminale: {error}", "error")
             return
         self.agy_auth_timer.start(500)
@@ -861,7 +861,7 @@ class SettingsDialog(QDialog):
         self.api_keys = self._keys()
         try:
             save_api_keys(self.api_keys)
-        except PyTextSummerError as error:
+        except SummarizePyError as error:
             self._show_status(str(error), "error")
             return
         self.app_settings.setValue("backend", "api")
@@ -899,16 +899,16 @@ class MainWindow(QMainWindow):
         self.backend = self.app_settings.value("backend", "api", str)
         self.api_model = self.app_settings.value("model", DEFAULT_MODEL, str)
         self.agy_model = self.app_settings.value("agy_model", DEFAULT_AGY_MODEL, str)
-        default_output = Path.home() / "Documents" / "PyTextSummer"
+        default_output = Path.home() / "Documents" / "SummarizePy"
         self.output_dir = Path(self.app_settings.value("output_dir", str(default_output), str))
         self.startup_error = ""
         try:
             self.api_keys = load_api_keys()
-        except PyTextSummerError as error:
+        except SummarizePyError as error:
             self.api_keys = ()
             self.startup_error = str(error)
 
-        self.setWindowTitle("PyTextSummer")
+        self.setWindowTitle("SummarizePy")
         self.setMinimumSize(640, 560)
         self.resize(900, 780)
         self._setup_ui()
@@ -929,15 +929,15 @@ class MainWindow(QMainWindow):
         layout.setSpacing(18)
 
         header = QHBoxLayout()
-        icon_path = _asset_path("pytextsummer-icon.png")
-        if icon_path.exists():
-            icon_label = QLabel()
-            icon_label.setPixmap(QIcon(str(icon_path)).pixmap(42, 42))
-            icon_label.setAccessibleName("Logo PyTextSummer")
-            header.addWidget(icon_label, alignment=Qt.AlignmentFlag.AlignTop)
+        logo_path = _asset_path("public/summarizepy-logo.png")
+        if logo_path.exists():
+            logo_label = QLabel()
+            logo_label.setPixmap(QIcon(str(logo_path)).pixmap(72, 72))
+            logo_label.setAccessibleName("Logo SummarizePy")
+            header.addWidget(logo_label, alignment=Qt.AlignmentFlag.AlignTop)
         heading_group = QVBoxLayout()
         heading_group.setSpacing(3)
-        title = QLabel("PyTextSummer")
+        title = QLabel("SummarizePy")
         _set_heading_font(title, 8)
         heading_group.addWidget(title)
         subtitle = QLabel("Dal PDF a un riassunto LaTeX strutturato, in un solo passaggio")
@@ -1321,7 +1321,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APPLICATION)
     app.setOrganizationName(ORGANIZATION)
-    icon_path = _asset_path("pytextsummer-icon.png")
+    icon_path = _asset_path("assets/summarizepy-icon.png")
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
     apply_style_sheet(app)

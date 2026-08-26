@@ -1,1 +1,1 @@
-"""PyTextSummer test suite."""
+"""SummarizePy test suite."""

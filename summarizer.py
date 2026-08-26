@@ -88,7 +88,7 @@ LATEX_TEMPLATE = r"""\documentclass[11pt,a4paper]{scrreprt}
 
 \begin{document}
 \title{%TITLE%}
-\author{Generato con PyTextSummer}
+\author{Generato con SummarizePy}
 \date{\today}
 \maketitle
 \tableofcontents
@@ -106,23 +106,23 @@ FORBIDDEN_LATEX = re.compile(
 )
 
 
-class PyTextSummerError(RuntimeError):
+class SummarizePyError(RuntimeError):
     """Base class for user-facing application errors."""
 
 
-class InputFileError(PyTextSummerError):
+class InputFileError(SummarizePyError):
     """The selected input cannot be processed safely."""
 
 
-class ApiRequestError(PyTextSummerError):
+class ApiRequestError(SummarizePyError):
     """Gemini could not complete the request."""
 
 
-class OutputValidationError(PyTextSummerError):
+class OutputValidationError(SummarizePyError):
     """Generated LaTeX failed local validation."""
 
 
-class CompilationError(PyTextSummerError):
+class CompilationError(SummarizePyError):
     """A local LaTeX compiler failed."""
 
 
@@ -426,7 +426,7 @@ Prefer clarity over repetition and state uncertainty instead of filling gaps.
 The source title is {title!r}. Return only the LaTeX body.
 """
         self.progress(f"Generazione con Antigravity CLI ({self.settings.model})…", 45)
-        with tempfile.TemporaryDirectory(prefix="pytextsummer-agy-") as temporary_dir:
+        with tempfile.TemporaryDirectory(prefix="summarizepy-agy-") as temporary_dir:
             work_dir = Path(temporary_dir)
             (work_dir / "source.md").write_text(markdown, encoding="utf-8")
             command = [
@@ -508,7 +508,7 @@ def compile_latex(tex_path: Path, timeout_seconds: int = 180) -> Path:
             "Nessun compilatore trovato. Installa Tectonic oppure una distribuzione LaTeX."
         )
 
-    with tempfile.TemporaryDirectory(prefix="pytextsummer-") as temporary_dir:
+    with tempfile.TemporaryDirectory(prefix="summarizepy-") as temporary_dir:
         work_dir = Path(temporary_dir)
         temporary_tex = work_dir / tex_path.name
         temporary_tex.write_text(source, encoding="utf-8")
@@ -576,7 +576,7 @@ def _console_progress(message: str, percent: int) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="pytextsummer",
+        prog="summarizepy",
         description="Genera un riassunto LaTeX strutturato da un PDF.",
     )
     parser.add_argument("pdf", type=Path, help="PDF da riassumere")
@@ -596,7 +596,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if arguments.pdf_output:
             print(compile_latex(result.tex_path))
         return 0
-    except PyTextSummerError as error:
+    except SummarizePyError as error:
         print(f"Errore: {error}", file=sys.stderr)
         return 2
 

@@ -1,12 +1,12 @@
-# Contribuire a PyTextSummer
+# Contribuire a SummarizePy
 
 ## Ambiente locale
 
 Richiediamo Python 3.11 o successivo e consigliamo `uv`:
 
 ```bash
-git clone https://github.com/riccardosecchi/PyTextSummer.git
-cd PyTextSummer
+git clone https://github.com/riccardosecchi/SummarizePy.git
+cd SummarizePy
 uv sync --extra dev
 ```
 

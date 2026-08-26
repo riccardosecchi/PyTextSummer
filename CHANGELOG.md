@@ -1,7 +1,8 @@
-# Changelog
+# Changelog di SummarizePy
 
 ## Unreleased
 
+- Uniformato il nome del prodotto a SummarizePy e aggiornata l'identità grafica.
 - Aggiunto Antigravity CLI come backend opzionale accanto alla Gemini API.
 - Aggiunti installazione e accesso Google guidati dalla GUI tramite terminale.
 

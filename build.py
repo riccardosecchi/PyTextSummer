@@ -10,8 +10,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-APP_NAME = "PyTextSummer"
-BUNDLE_ID = "com.riccardosecchi.pytextsummer"
+APP_NAME = "SummarizePy"
+BUNDLE_ID = "com.riccardosecchi.summarizepy"
 
 
 def run(command: list[str], cwd: Path) -> None:
@@ -21,7 +21,7 @@ def run(command: list[str], cwd: Path) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build the PyTextSummer macOS DMG")
+    parser = argparse.ArgumentParser(description="Build the SummarizePy macOS DMG")
     parser.add_argument(
         "--codesign-identity",
         default=os.getenv("CODESIGN_IDENTITY"),
@@ -59,9 +59,11 @@ def main() -> int:
         "--osx-bundle-identifier",
         BUNDLE_ID,
         "--icon",
-        "assets/pytextsummer.icns",
+        "assets/summarizepy.icns",
         "--add-data",
-        "assets/pytextsummer-icon.png:assets",
+        "assets/summarizepy-icon.png:assets",
+        "--add-data",
+        "public/summarizepy-logo.png:public",
         "--collect-all",
         "pymupdf4llm",
         "--collect-all",

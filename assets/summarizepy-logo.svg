@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 950 247" role="img" aria-labelledby="title">
+  <title id="title">SummarizePy</title>
+  <rect width="950" height="247" fill="#fff"/>
+  <rect x="12" y="12" width="210" height="223" rx="14" fill="#0b3557"/>
+  <path d="M50 62h134M50 104h134M50 146h134M50 188h92" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round"/>
+  <path d="M250 18h24c18 0 26 9 26 27v55c0 18 9 28 27 28-18 0-27 10-27 28v46c0 18-8 27-26 27h-24" fill="none" stroke="#10a7e0" stroke-width="20" stroke-linecap="round"/>
+  <text x="350" y="154" fill="#0b3557" font-family="Arial, Helvetica, sans-serif" font-size="86" font-weight="700">SummarizePy</text>
+</svg>

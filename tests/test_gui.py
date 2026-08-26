@@ -95,9 +95,13 @@ class GuiTests(unittest.TestCase):
             window = MainWindow()
         labels = {label.text(): label for label in window.findChildren(QLabel)}
         self.assertGreater(
-            labels["PyTextSummer"].font().pointSizeF(),
+            labels["SummarizePy"].font().pointSizeF(),
             labels["Cartella di output"].font().pointSizeF(),
         )
+        logo = next(
+            label for label in labels.values() if label.accessibleName() == "Logo SummarizePy"
+        )
+        self.assertFalse(logo.pixmap().isNull())
         self.assertNotIn("font-size", build_style_sheet(True))
         self.assertNotIn("border-color: palette(mid)", build_style_sheet(True))
         self.assertNotIn("solid palette(mid)", build_style_sheet(True))

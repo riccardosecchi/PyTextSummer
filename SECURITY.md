@@ -1,4 +1,4 @@
-# Security policy
+# Sicurezza di SummarizePy
 
 ## Versioni supportate
 
